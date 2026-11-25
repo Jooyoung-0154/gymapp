@@ -1,6 +1,6 @@
 package kr.gym;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;

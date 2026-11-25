@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Gym Backend (Java 25)",
+      "request": "launch",
+      "projectName": "gym-server",
+      "mainClass": "kr.gym.GymApplication",
+      "javaExec": "${workspaceFolder}\\.validation\\tooling\\jdk-25.0.5+8\\bin\\java.exe",
+      "cwd": "${workspaceFolder}",
+      "args": [
+        "--spring.config.additional-location=file:./.validation/app/application-local.properties"
+      ],
+      "env": {
+        "GYM_CORS_ALLOWED_ORIGINS": "http://localhost:8081,http://127.0.0.1:8081"
+      },
+      "console": "integratedTerminal"
+    }
+  ]
+}

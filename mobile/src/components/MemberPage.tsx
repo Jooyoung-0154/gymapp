@@ -4,14 +4,14 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, layout } from '../theme/warmWellness';
 
-export function MemberPage({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function MemberPage({ title, subtitle, children, preview = true }: { title: string; subtitle?: string; children: ReactNode; preview?: boolean }) {
   const insets = useSafeAreaInsets();
   return <View style={styles.screen}>
     <View style={[styles.header, { paddingTop: insets.top + 8, minHeight: insets.top + 76 }]}><Text accessibilityRole="header" style={styles.gymName}>Test Gym App</Text></View>
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentInsetAdjustmentBehavior="never">
       <View style={styles.intro}><Text accessibilityRole="header" style={styles.title}>{title}</Text>{subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}</View>
       {children}
-      <Text style={styles.example}>디자인 미리보기 · 표시된 정보와 변경은 예시예요.</Text>
+      {preview && <Text style={styles.example}>소식·알림·휴회 상세는 화면 미리보기예요.</Text>}
     </ScrollView>
   </View>;
 }

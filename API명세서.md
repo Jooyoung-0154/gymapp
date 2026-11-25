@@ -202,3 +202,92 @@ OpenAPI 기계 판독 스키마·각 요청의 필수/선택/null·열거값 전
 - 클라이언트가 보내는 memberId/accountId는 조회 주체로 사용하지 않는다.
 - 잘못된 월·미래 월은 422, ACTIVE 회원 없음 404, 미로그인 401, 역할 불충족 403, DB 오류 503.
 - 연속 출석·보상 판정과 AT04의 운영자 조회는 이 엔드포인트 구현 범위 밖이다.
+
+
+## 2026-11-17 구현 추가: 본인 연속 출석·보상
+
+GET /api/v1/me/streak (회원 세션 필수). data: streakDays(0~9), daysUntilReward(1~10), cumulativeRewardDays(지급된 이용일 수), rewardedToday(boolean), status(ready/pending), today(한국 YYYY-MM-DD). pending이면 진행·보상 값을 확정값으로 표시하지 않는다. 회원 ID 입력을 받지 않는다. 이 조회는 누락된 파생 집계/보상을 회원 잠금 안에서 멱등 보정할 수 있다. 보상 1일 연장은 QR 입장 트랜잭션과 자정/1분 보정에서도 처리된다. 과거 정정은 검토 대기로 남기며 자동 회수하지 않는다.
+
+
+## 2026-11-17 PT 예약 구현 계약 (DB 적용 승인 대기)
+
+- GET /api/v1/me/pt?month=YYYY-MM: 회원 전용, 현재/다음 달만 허용. bookings, remaining, held, available, slots, trainerName, expiresOn, today, serverTime.
+- POST /api/v1/me/bookings: {slotId}. POST /api/v1/me/bookings/{id}/move: {slotId,version}. POST /api/v1/me/bookings/{id}/cancel: {version}. 각 명령은 CSRF·Idempotency-Key 필요. 응답 data.booking.
+- GET /api/v1/admin/pt/settings: 운영자용 등록 계정/트레이너 목록. POST /admin/pt/trainers {accountId}, /admin/pt/passes {accountId,trainerId,startsOn,expiresOn,credits}, /admin/pt/slots {trainerId,date,time}. 운영자·CSRF·멱등키 필수.
+- slot.status: available/reserved/full/past/expired/closed. available 표시라도 확정 요청에서 서버가 자격·시간 충돌·잔여를 다시 검사한다. 예약 응답 version으로 변경·취소의 오래된 화면을 거절한다.
+
+
+## 2026-11-23 관리자 회원 목록 페이지 조회
+
+GET /api/v1/admin/members?before={memberId}. 운영자 전용. before 생략 시 최신 등록부터 100명, 다음은 응답 data.nextCursor를 before로 전달한다. data.items와 nextCursor(다음 페이지 없으면 빈 문자열). 관리자 앱은 전체 페이지를 수집해 클라이언트 검색·승인·이용권 등록 목록에 사용한다.
+
+
+## 2026-11-25 관리자 PT 선택 목록 검색
+
+GET /api/v1/admin/pt/settings의 accounts·trainers 각 항목에 phone을 추가했다. 관리자 화면은 name과 phone으로 부분 검색하며 전화번호 하이픈·공백을 무시한다. 기존 활성 계정 목록의 200명 제한은 제거했다. 이 응답은 운영자 전용이며 회원·미인증 접근은 허용하지 않는다.
+
+
+## 2026-11-25 PT 횟수 전용 등록 변경
+
+- `POST /admin/pt/passes`: `{accountId, trainerId, credits}`. 날짜 불필요. 횟수 1~1000. 동일 담당 트레이너로 추가 등록 가능. 기존의 다른 담당자 변경 제한은 유지.
+- `GET /me/pt`: `expiresOn` 대신 `registered:boolean` 제공. 등록 상태의 모든 PT 계약 잔여·예약 횟수 합산. 과거 저장된 날짜도 예약 유효성 제한에 사용하지 않는다.
+- PT 기간은 회원에게 직접 안내한다. 시설 회원권 기간 자동 연동 없음. 휴회·운영시간·트레이너 담당·예약 충돌·예약 변경 기한 검증은 유지.
+
+
+## 2026-11-25 PT 서버 검색
+
+- `GET /admin/pt/people?kind=member|account&q=검색어`: 운영자 전용. 승인된 활성 회원 또는 활성 계정을 이름·부분 전화번호로 검색. 전화번호 공백·하이픈·괄호 무시. 빈 검색어는 조회 없이 빈 결과. 검색어 최대 100자.
+- 응답: `{people:[{id,name,phone}],hasMore:boolean}`. 최대 50명, 초과 시 검색어 구체화 안내. 개인정보는 암호화 저장 유지, 서버에서 복호화하여 비교하므로 현재 검색의 DB 접근 비용은 활성 대상 수에 비례한다.
+- `/admin/pt/settings`는 트레이너 기본 목록만 제공하며 `accounts`는 빈 배열. 계정 전체를 프런트에 내려주지 않는다.
+- 회원·계정 검색 입력 300ms 후 요청. 검색어 변경·화면 이탈 시 기존 타이머 해제 및 늦은 응답 무시. 담당 트레이너 기본 목록과 로컬 필터는 유지.
+
+
+### PT 검색 잔여 횟수 추가 · 2026-11-25
+`/admin/pt/people`의 각 people 항목에 `ptRemaining:number` 추가. 등록 상태 PT 이용권의 balance 합계(없으면 0). 예약 확보분 포함 실제 잔여 횟수이며 추가 예약 가능 횟수와 구분.
+
+
+## 2026-11-25 요일별 트레이너 시간표
+
+- `GET /admin/pt/schedule?trainerId=...`: 운영자 전용. `{days,saved}`. 미설정 시 평일 09:00~18:00, 주말 휴무 기본안을 반환하되 저장 전 공개하지 않는다.
+- `POST /admin/pt/schedule`: `{trainerId,days:[{weekday,off,startsAt,endsAt,durationMinutes,breakEnabled,breakStartsAt,breakEndsAt}]}`. 공통 CSRF·명령키·재시도 트랜잭션 사용. weekday 월=1~일=7, 7요일 필수, 단위 30/60분, 종료 24:00 허용. 휴게시간은 근무 범위 안에 있어야 한다. 응답 `{published}`는 갱신한 예약 가능 구간 수.
+- 현재 달·다음 달 미래 시간을 생성하고 매시간 갱신. 시설 폐쇄 구간 제외. 기존 예약 보존, 해당 슬롯 원본 시간 유지. 기존 예약이 새 규칙 밖에 있더라도 취소·변경 권리는 유지하며 해당 시간 재예약은 새 규칙 검사.
+- 기존 `/admin/pt/slots`는 60분 개별 공개 호환 경로로 남기고 관리자 화면에서는 요일별 설정을 사용한다.
+- `/me/pt` slots 및 booking 응답에 `durationMinutes` 추가. 30분/60분 모두 종료 후 1회 차감, 변경·취소 기한은 기존 24시간 규칙 유지.
+- 현재 운영자 전용. TRAINER 본인 관리 API는 아직 제공하지 않음.
+
+
+## 2026-11-26 다중 break time 및 날짜별 예외
+
+- 주간 days 항목은 `breaks:[{startsAt,endsAt}]`를 지원한다. 하루 최대 24개, 00분·30분 단위, 근무시간 안에서 상호 겹침 불가. 빈 배열은 break time 없음. 기존 단일 breakEnabled/breakStartsAt/breakEndsAt 요청도 호환하며 breaks가 있으면 우선한다.
+- `GET /admin/pt/schedule-dates?trainerId=...&month=YYYY-MM`: 운영자 전용, `{overrides:[{date,day}]}`. 현재 달·다음 달 조회.
+- `POST /admin/pt/schedule-date`: `{trainerId,date,day}`로 특정 날짜의 근무시간·단위·breaks·휴무 여부 저장. `{trainerId,date,reset:true}`는 날짜 예외 삭제 후 주간 설정 상속. 기본 주간 시간표 저장 필수. 오늘~다음 달 말일만 수정 가능. 기존 CSRF·명령키·트랜잭션 사용.
+- 주간/날짜 저장 본문 최대 32KB, 나머지 명령은 기존 8KB 유지.
+- 생성·예약 검증 모두 날짜별 예외 우선. 기본 시간표 재저장 후에도 예외 유지. 기존 예약은 자동 취소·시간 변경하지 않음.
+- 미래 슬롯 공개는 현재 설정으로 갱신하고 예약 이력 슬롯은 삭제하지 않음. 같은 트레이너·시작·종료 시각을 고유 구간으로 관리하므로 수업 단위 변경 시 과거 예약의 외래키 보존. 현재 공개 구간끼리는 시간표 규칙에 따라 생성되며 예약 충돌은 기존 DB 제약·서버 검증으로 방지.
+
+
+## 2026-11-26 시설 휴무 안내
+
+- `GET /me/facility-status` (회원 전용): `{date,name,closed,configured,kind,serverTime}`. date는 서버의 Asia/Seoul 날짜, kind는 REGULAR/SPECIAL/OPEN/UNKNOWN. closed는 해당 날짜의 휴무 지정 여부이며 현재 시각이 영업시간 안인지 여부와 구분한다.
+- 날짜별 CLOSED는 휴무, CUSTOM_OPEN은 정기 휴무보다 우선하여 휴무 알림 제외. 별도 일정이 없으면 현재 유효한 주간 휴무 상태 사용. 운영시간 미설정은 closed=false, configured=false로 반환.
+- 운영 설정 화면은 공통 시간을 각 근무 요일에 적용하여 기존 `POST /admin/facility-settings`의 7요일 hours 형식으로 전송한다. 서버 저장·입장 판정 이력 구조는 유지.
+
+
+## 2026-11-26 회원 개인정보 삭제·장기 미등록
+
+- `GET /admin/members` items에 registeredOn, membershipExpiresOn(마지막 유효 등록 이용권의 현재 만료일), inactiveYear, deletionBlockedReason 추가. WITHDRAWN 회원·계정 제외. 날짜가 없는 필드는 빈 문자열.
+- inactiveYear: 등록 상태 시설 이용권 만료일의 최댓값이 서버 한국시간 오늘-1년 이하. 이용권 이력이 없으면 계정 가입일로 비교. 취소 계약 제외, 휴회·보상 반영된 현재 만료일 사용.
+- `POST /admin/members/delete`: 운영자 전용, `{targets:[{accountId,version}],inactiveOnly:boolean,confirmed:true}`. 1~100명, 중복 금지. 응답 `{deletedIds,deletedCount}`. CSRF·명령키·트랜잭션 필수. 재시도 시 같은 키 유지.
+- 전 대상 계정·회원 잠금 후 현재 버전·권리·역할 검사. inactiveOnly는 삭제 직전 장기 미등록 조건 재검사. 하나라도 변경되거나 제한되면 아무도 삭제하지 않음.
+- 제한: 본인·운영자·트레이너, 미만료/미래 시설 이용권, 잔여/예약 PT 횟수, CONFIRMED 예약, 진행 중 휴회 신청.
+- 회원·계정 WITHDRAWN + 프로필 이름/전화번호·전화번호 지문·비밀번호 및 MFA 비밀 교체, 세션·QR·코드 폐기, 관련 재시도 응답 캐시 비식별화. 이력 FK는 유지. 삭제 감사 이벤트는 개인정보 없이 대상 ID만 기록.
+
+
+## 2026-11-26 휴회 실제 연동
+
+- `GET /me/pauses`: 회원 본인 `{today,annualLimit:30,usedDays,usageByYear,requests}`. 요청은 id,memberId,membershipId,from,until,days,version,status,reason. 승인된 요청은 날짜에 따라 APPROVED/ACTIVE/ENDED로 표시한다.
+- `POST /me/pauses`: `{from,until}`. 내일부터 시작, 1~30일, 시작일에 유효한 시설 이용권. 연간 한도는 1월~12월별 30일, 대기 건 포함. 기간 중복 금지. `{id}` 반환. CSRF·명령키 사용.
+- `POST /me/pauses/{id}/cancel`: `{version}`. 본인의 REQUESTED만 취소하며 연간 신청 한도 반환.
+- `GET /admin/pauses`: 운영자 전용 전체 내역 `{requests}`. 회원 이름·전화번호 포함, 대기 우선.
+- `POST /admin/pauses/{id}/decision`: `{version,decision:APPROVE|REJECT,reason?}`. 승인 시 시설 이용권 연장·후속 계약 충돌 조정·휴회 겹친 PT 예약의 미차감 확보 해제를 동일 트랜잭션에서 처리. `{id,status,extendedDays,cancelledBookings}`. 시작일 경과·중복 처리·권한 부족 거절.
+- 날짜별 휴무 여부는 휴회 신청 일수 계산에서 제외하지 않으며 시작·종료일 모두 포함. PT 이용권에는 별도 만료일을 만들지 않음.

@@ -11,17 +11,19 @@ const rows = [
   { accountId: '1', name: '', phone: '01012345678', status: 'PENDING', accountStatus: 'PENDING', version: 1 },
   { accountId: '2', name: '운동회원', phone: '01098765432', status: 'ACTIVE', accountStatus: 'ACTIVE', version: 1 },
   { accountId: '3', name: '정지회원', phone: '01011112222', status: 'SUSPENDED', accountStatus: 'SUSPENDED', version: 1 },
+  { accountId: '4', name: '거절회원', phone: '01011113333', status: 'REJECTED', accountStatus: 'REJECTED', version: 2 },
 ];
 test('each administrator feature has its own matching route', () => {
   const routes = [{ path: '/admin', children: adminSections.map(section => ({ path: section.segment })) }];
   for (const section of adminSections) {
     assert.equal(matchRoutes(routes, section.path).at(-1).route.path, section.segment);
   }
-  assert.equal(new Set(adminSections.map(section => section.path)).size, 5);
+  assert.equal(new Set(adminSections.map(section => section.path)).size, 7);
   assert.equal(matchRoutes(routes, '/admin/unknown'), null);
 });
 test('approval and membership pages display only eligible members and support search', () => {
   assert.deepEqual(selectAdminMembers(rows, 'approvals', '').map(m => m.accountId), ['1']);
+  assert.deepEqual(selectAdminMembers(rows, 'approvals', '010-1111-3333'), []);
   assert.deepEqual(selectAdminMembers(rows, 'memberships', '').map(m => m.accountId), ['2']);
   assert.equal(selectAdminMembers(rows, 'members', '정지회원').length, 1);
   assert.equal(selectAdminMembers(rows, 'members', '010-9876-5432').length, 1);

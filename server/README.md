@@ -1,6 +1,6 @@
 # Spring Boot 회원 등록·인증
 
-Java 21 / Spring Boot 3.5.16 / Spring Security / JDBC / PostgreSQL 15.19.
+Java 25 / Spring Boot 4.2.0 / Spring Security / JDBC / PostgreSQL 15.19.
 
 ## 실행
 

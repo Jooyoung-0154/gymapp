@@ -1,13 +1,13 @@
 // [목적] AuthFlowTest.java 파일: 인증과 회원 관리 흐름을 검증하는 테스트입니다. 세부 조건은 각 테스트의 입력과 기대 결과를 함께 읽어 확인합니다.
 package kr.gym;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.*;
@@ -24,12 +24,15 @@ class AuthFlowTest {
     @Autowired ObjectMapper json;
     String phone,secret,password="TestOnly!Password123"; String operatorId;
     @BeforeEach void operatorFixture() {
+        createOperatorFixture(true);
+    }
+    void createOperatorFixture(boolean enrollMfa) {
         phone="010"+String.format("%08d",new java.security.SecureRandom().nextInt(100000000));
         secret=Base64.getEncoder().encodeToString(UUID.randomUUID().toString().getBytes());
         operatorId=db.queryForObject("INSERT INTO gym.accounts(phone_lookup_hmac,phone_ciphertext,display_name_ciphertext,pii_key_ref,password_hash,status) VALUES(?,?,?,'local-dev',?,'ACTIVE') RETURNING id",Long.class,
             crypto.fingerprint("phone:"+phone),crypto.encrypt(phone),crypto.encrypt("TEST 운영자"),crypto.hashPassword(password)).toString();
         db.update("INSERT INTO gym.account_roles(account_id,role,granted_by) VALUES(?::bigint,'OPERATOR',?::bigint)",operatorId,operatorId);
-        db.update("INSERT INTO gym.mfa_enrollments(account_id,secret_ciphertext,key_ref,confirmed_at) VALUES(?::bigint,?,'local-dev',now())",operatorId,crypto.encrypt(secret));
+        if (enrollMfa) db.update("INSERT INTO gym.mfa_enrollments(account_id,secret_ciphertext,key_ref,confirmed_at) VALUES(?::bigint,?,'local-dev',now())",operatorId,crypto.encrypt(secret));
     }
     MvcResult postJson(String path,Map<String,Object> body,Cookie cookie,String key) throws Exception {
         var request=post("/api/v1"+path).with(csrf()).contentType("application/json").header("Idempotency-Key",key).content(json.writeValueAsBytes(body));
@@ -59,6 +62,21 @@ class AuthFlowTest {
     JsonNode code(Cookie admin,JsonNode member) throws Exception {
         var result=postJson("/admin/accounts/"+member.path("accountId").asText()+"/codes",Map.of("purpose","ACTIVATE","identityVerified",true,"reason","시험 본인확인"),admin);
         assertThat(result.getResponse().getStatus()).isEqualTo(200);return data(result);
+    }
+    @Test void pendingRegistrationCanBeRejected() throws Exception {
+        Cookie admin=operator();
+        String memberPhone="010"+String.format("%08d",new Random().nextInt(100000000));
+        var member=register(admin,memberPhone);
+        String accountId=member.path("accountId").asText();
+        String path="/admin/accounts/"+accountId+"/status";
+        var decision=postJson(path,Map.of("status","REJECTED","expectedVersion",member.path("version").asInt()),admin);
+        assertThat(decision.getResponse().getStatus()).isEqualTo(200);
+        var items=data(mvc.perform(get("/api/v1/admin/members").cookie(admin)).andReturn()).path("items");
+        var saved=items.valueStream().filter(item->accountId.equals(item.path("accountId").asText())).findFirst().orElseThrow();
+        assertThat(saved.path("status").asText()).isEqualTo("REJECTED");
+        assertThat(saved.path("accountStatus").asText()).isEqualTo("REJECTED");
+        var staleApproval=postJson(path,Map.of("status","ACTIVE","expectedVersion",member.path("version").asInt()),admin);
+        assertThat(staleApproval.getResponse().getStatus()).isEqualTo(409);
     }
     // [목적] 실제 DB를 사용해 회원 가입·승인·닉네임·이용권 등록·본인 조회와 기간 중복 거부를 검증합니다.
     @Test void facilityMembershipRegistrationAndOwnership() throws Exception {
@@ -145,7 +163,9 @@ class AuthFlowTest {
     @Test void mutationRequiresCsrfAndOperatorPasswordLogin() throws Exception {
         assertThat(mvc.perform(post("/api/v1/auth/login").contentType("application/json").content("{}")).andReturn().getResponse().getStatus()).isEqualTo(403);
         assertThat(postJson("/admin/members",Map.of(),null).getResponse().getStatus()).isEqualTo(401);
-        db.update("DELETE FROM gym.mfa_enrollments WHERE account_id=?::bigint",operatorId);
+        // 앱 계정에는 MFA 삭제 권한이 없다. 처음부터 MFA 없는 별도 시험 계정을 만든다.
+        createOperatorFixture(false);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.mfa_enrollments WHERE account_id=?::bigint",Integer.class,operatorId)).isZero();
         Cookie admin=operator();
         assertThat(mvc.perform(get("/api/v1/admin/members").cookie(admin)).andReturn().getResponse().getStatus()).isEqualTo(200);
     }

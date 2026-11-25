@@ -3,6 +3,19 @@ param([switch]$Test,[switch]$Build)
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path $PSScriptRoot -Parent
 $maven=Join-Path $projectRoot '.validation\tooling\apache-maven-3.9.16\bin\mvn.cmd'
+$localJdkRoot=Join-Path $projectRoot '.validation\tooling'
+$localJdk=Get-ChildItem -LiteralPath $localJdkRoot -Directory -Filter 'jdk-25*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+if($localJdk){$env:JAVA_HOME=$localJdk.FullName}
+$java=if($env:JAVA_HOME){Join-Path $env:JAVA_HOME 'bin\java.exe'}else{(Get-Command java.exe -ErrorAction Stop).Source}
+$previousErrorActionPreference=$ErrorActionPreference
+$ErrorActionPreference='Continue'
+$javaVersion=(& $java -version 2>&1 | Out-String)
+$javaExitCode=$LASTEXITCODE
+$ErrorActionPreference=$previousErrorActionPreference
+if($javaExitCode -ne 0 -or $javaVersion -notmatch 'version "25(?:\.|")'){
+    throw 'Java 25 is required to build and run gym-server. Install it under .validation/tooling/jdk-25* or set JAVA_HOME to a Java 25 installation.'
+}
+$env:PATH=(Join-Path $env:JAVA_HOME 'bin')+';'+$env:PATH
 $config=(Join-Path $projectRoot '.validation\app\application-local.properties').Replace('\','/')
 if(!(Test-Path -LiteralPath $config)){throw 'Run tools/prepare-dev-app.ps1 first.'}
 if (!$env:GYM_CORS_ALLOWED_ORIGINS) {
@@ -25,7 +38,7 @@ if($Test){
 } else {
     $jar=Join-Path $projectRoot 'server\target\gym-server-0.1.0-exec.jar'
     if(!(Test-Path -LiteralPath $jar)){throw 'Build first: tools/run-server.ps1 -Build'}
-    & java -jar $jar "--spring.config.additional-location=file:$config"
+    & $java -jar $jar "--spring.config.additional-location=file:$config"
 }
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 

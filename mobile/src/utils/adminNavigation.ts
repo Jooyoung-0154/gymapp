@@ -2,8 +2,10 @@
 import type { MemberSummary } from '../api/authApi';
 export const adminSections = [
   { key: 'members', segment: 'members', path: '/admin/members', label: '회원 관리', description: '회원 목록과 가입 상태를 확인하세요.' },
-  { key: 'approvals', segment: 'approvals', path: '/admin/approvals', label: '가입 승인', description: '가입을 요청한 회원의 휴대전화번호를 확인하고 승인하세요.' },
+  { key: 'approvals', segment: 'approvals', path: '/admin/approvals', label: '가입 승인', description: '가입 신청자의 휴대전화번호를 확인하고 승인 여부를 결정하세요.' },
   { key: 'memberships', segment: 'memberships', path: '/admin/memberships', label: '시설 이용권', description: '승인된 회원에게 시설 이용 기간을 등록하세요.' },
+  { key: 'pt', segment: 'pt', path: '/admin/pt', label: 'PT 이용권·시간표', description: 'PT 이용권과 담당 트레이너, 공개 시간을 등록하세요.' },
+  { key: 'pauses', segment: 'pauses', path: '/admin/pauses', label: '휴회 관리', description: '회원 휴회 신청을 승인하거나 거절하세요.' },
   { key: 'checkin', segment: 'checkin', path: '/admin/checkin', label: '입장 확인', description: '회원 QR을 읽고 입장을 확인하세요.' },
   { key: 'settings', segment: 'settings', path: '/admin/settings', label: '운영 설정', description: '운영시간과 혼잡도 인원을 설정하세요.' },
 ] as const;
@@ -39,4 +41,20 @@ export function membershipDateError(startsOn: string, expiresOn: string): string
   };
   if (!validDate(startsOn) || !validDate(expiresOn)) return '시작일과 만료일을 YYYY-MM-DD 형식의 올바른 날짜로 입력해 주세요.';
   return expiresOn < startsOn ? '만료일은 시작일과 같거나 이후여야 합니다.' : '';
+}
+
+export type MembershipDuration = 30 | 90 | 180 | 'year';
+export function membershipExpiry(startsOn: string, duration: MembershipDuration, expiresOn = ''): string | null {
+  if(membershipDateError(startsOn, startsOn) || (expiresOn && membershipDateError(startsOn,expiresOn))) return null;
+  const date=new Date(`${expiresOn || startsOn}T00:00:00Z`);
+  if(expiresOn) date.setUTCDate(date.getUTCDate()+1);
+  if(duration==='year') {date.setUTCFullYear(date.getUTCFullYear()+1);date.setUTCDate(date.getUTCDate()-1);}
+  else date.setUTCDate(date.getUTCDate()+duration-1);
+  const result=date.toISOString().slice(0,10);
+  return membershipDateError(startsOn,result) ? null : result;
+}
+
+export function membershipTotalDays(startsOn: string, expiresOn: string): number | null {
+  if(membershipDateError(startsOn,expiresOn)) return null;
+  return Math.round((Date.parse(`${expiresOn}T00:00:00Z`)-Date.parse(`${startsOn}T00:00:00Z`))/86400000)+1;
 }

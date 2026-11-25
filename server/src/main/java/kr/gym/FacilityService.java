@@ -11,6 +11,21 @@ import org.springframework.stereotype.Service;
 class FacilityService {
     private final JdbcTemplate db;
     FacilityService(JdbcTemplate db) { this.db=db; }
+    AuthService.Reply memberStatus(AuthService.Actor actor) {return memberStatus(actor,Instant.now());}
+    AuthService.Reply memberStatus(AuthService.Actor actor,Instant now) {
+        if(actor==null||!actor.roles().contains("MEMBER"))throw new ApiError(403,"ACCESS_DENIED","회원만 시설 휴무 안내를 확인할 수 있어요.");
+        var today=CheckinRules.today(now);
+        var settings=db.queryForList("SELECT name FROM gym.gym_settings WHERE id=1");
+        String name=settings.isEmpty()?"헬스장":Objects.toString(settings.getFirst().get("name"),"헬스장");
+        var special=db.queryForList("SELECT kind FROM gym.calendar_overrides WHERE business_date=?::date",today.toString());
+        boolean closed=false,configured=false;String kind="UNKNOWN";
+        if(!special.isEmpty()) {closed="CLOSED".equals(special.getFirst().get("kind"));configured=true;kind=closed?"SPECIAL":"OPEN";}
+        else {
+            var hours=db.queryForList("SELECT is_closed FROM gym.weekly_opening_hours WHERE iso_weekday=? AND effective_from<=?::date AND (effective_until IS NULL OR effective_until>?::date)",today.getDayOfWeek().getValue(),today.toString(),today.toString());
+            if(!hours.isEmpty()) {configured=true;closed=Boolean.TRUE.equals(hours.getFirst().get("is_closed"));kind=closed?"REGULAR":"OPEN";}
+        }
+        return AuthService.Reply.ok(Map.of("date",today.toString(),"name",name,"closed",closed,"configured",configured,"kind",kind,"serverTime",now.toString()));
+    }
     AuthService.Reply occupancy() {
         Instant now=Instant.now();
         int count=db.queryForObject("SELECT count(DISTINCT member_id) FROM gym.occupancy_windows WHERE status='VALID' AND starts_at<=? AND ends_at>?",Integer.class,Timestamp.from(now),Timestamp.from(now));

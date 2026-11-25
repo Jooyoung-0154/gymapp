@@ -1,3 +1,5 @@
+import { MembershipTotalDays } from '../components/MembershipTotalDays';
+import { MembershipDurationButtons } from '../components/MembershipDurationButtons';
 // [목적] 앱의 시설 이용권 입력 화면입니다. 선택한 회원과 날짜 입력에 집중하고 저장 버튼은 화면 아래에 유지합니다.
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -31,7 +33,9 @@ export function AdminMembershipFormScreen({ memberId }: { memberId: string }) {
       <View style={styles.memberCard}><Text style={styles.name}>{member.name || '닉네임 설정 전'}</Text><Text style={styles.body}>{member.phone.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1-$2-$3')}</Text><Text style={styles.approved}>가입 승인 완료</Text></View>
       <View style={styles.intro}><Text accessibilityRole="header" style={styles.heading}>이용 기간을 정해 주세요</Text><Text style={styles.body}>시작일과 만료일을 포함한 기간으로 등록됩니다.</Text></View>
       <View style={styles.field}><Text style={styles.label}>이용 시작일</Text><AdminDateInput label="이용 시작일" value={startsOn} onChange={setStartsOn} disabled={busy} /></View>
+      <MembershipDurationButtons startsOn={startsOn} expiresOn={expiresOn} disabled={busy} onSelect={value=>{setExpiresOn(value);setError('');}} />
       <View style={styles.field}><Text style={styles.label}>이용 만료일</Text><AdminDateInput label="이용 만료일" value={expiresOn} onChange={setExpiresOn} disabled={busy} /></View>
+      <MembershipTotalDays startsOn={startsOn} expiresOn={expiresOn} />
       <Text style={styles.caption}>숫자 8자리를 입력하면 날짜 형식으로 표시됩니다. 예: 20261201 → 2026-12-01</Text>
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
       <View style={styles.info}><Text style={styles.body}>기존 이용권과 기간이 겹치면 등록할 수 없어요.</Text><Text style={styles.caption}>저장한 이용권은 회원앱의 홈과 마이페이지에 반영됩니다.</Text></View>

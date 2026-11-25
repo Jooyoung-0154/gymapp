@@ -1,26 +1,61 @@
-// [목적] BookingPreviewContext.tsx 파일: 홈·예약·마이페이지가 같은 예시 예약 상태를 공유하게 합니다. 메모리에만 저장하므로 앱을 다시 실행하면 초기 예시로 돌아갑니다.
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
-import { applyBookingCommand, initialBookingState, type BookingCommand, type BookingResult, type BookingState } from '../utils/bookingPreview';
+// 이름은 기존 화면 호환을 유지하지만, 값과 변경은 실제 PT API를 사용한다.
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { BookingCommand, BookingResult, BookingState } from '../utils/bookingPreview';
+import { ApiError, type PtSlot } from '../api/authApi';
+import { authApi } from '../api/client';
+import { useAuth } from './AuthContext';
+import { calendarToday } from '../utils/calendarToday';
 
-// [정의] PreviewContext는 예시 예약 컨텍스트가 제공할 값의 타입입니다.
-// [구성] state는 BookingState, change는 BookingCommand를 받아 BookingResult를 반환하는 함수입니다.
-// [목적] 예약 화면과 마이페이지는 같은 PreviewContext의 상태를 참조합니다.
-type PreviewContext = { state: BookingState; change: (command: BookingCommand) => BookingResult };
-const Context = createContext<PreviewContext | null>(null);
-// [기능] BookingPreviewProvider 함수: 최신 예약 예시는 ref에, 화면에 표시할 값은 state에 유지합니다. 명령 성공 때만 둘을 갱신합니다.
+type BookingContext = { state: BookingState; slots: PtSlot[]; trainerName: string; registered: boolean; loading: boolean; busy: boolean; error: string; month: string; setMonth: (month: string) => void; refresh: () => Promise<void>; change: (command: BookingCommand) => Promise<BookingResult> };
+const Context = createContext<BookingContext | null>(null);
+const empty = (): BookingState => ({ bookings: [], remaining: 0, held: 0, available: 0, nextId: 0 });
 export function BookingPreviewProvider({ children }: { children: ReactNode }) {
-  const current = useRef<BookingState>(initialBookingState());
-  const [state, setState] = useState(current.current);
-  const change = (command: BookingCommand): BookingResult => {
-    const result = applyBookingCommand(current.current, command);
-    if (result.ok) { current.current = result.state; setState(result.state); }
-    return result;
-  };
-  return <Context.Provider value={{ state, change }}>{children}</Context.Provider>;
+  const { account, expireSession } = useAuth();
+  const [state, setState] = useState<BookingState>(empty);
+  const [slots, setSlots] = useState<PtSlot[]>([]);
+  const [trainerName, setTrainerName] = useState('담당 트레이너 미지정');
+  const [registered, setRegistered] = useState(false);
+  const [month, setMonth] = useState(calendarToday().slice(0, 7));
+  const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const pending = useRef(false), generation = useRef(0);
+  const keys = useRef(new Map<string, { key: string; slotId?: string; version: number }>());
+  const enabled = account?.roles.includes('MEMBER') ?? false;
+  const refresh = useCallback(async () => {
+    const run = ++generation.current;
+    if (!enabled) { setState(empty()); setSlots([]); setRegistered(false); setLoading(false); return; }
+    setLoading(true);
+    try {
+      const result = await authApi.pt(month);
+      if (run !== generation.current) return;
+      setState({ ...result, nextId: 0 }); setSlots(result.slots); setTrainerName(result.trainerName); setRegistered(result.registered); setError('');
+    } catch (e) {
+      if (run !== generation.current) return;
+      setError(e instanceof Error ? e.message : '예약 정보를 불러오지 못했어요.'); setSlots([]);
+      if (e instanceof ApiError && e.status === 401) expireSession();
+    } finally { if (run === generation.current) setLoading(false); }
+  }, [month, enabled, expireSession]);
+  useEffect(() => { void refresh(); const timer = setInterval(() => void refresh(), 60000); return () => { ++generation.current; clearInterval(timer); }; }, [refresh]);
+  async function change(command: BookingCommand): Promise<BookingResult> {
+    if (pending.current) return { ok: false, message: '이전 예약 요청을 확인하고 있어요.' };
+    const identity = JSON.stringify(command);
+    const original = command.type === 'create' ? undefined : state.bookings.find(b => b.id === command.id);
+    const slot = command.type === 'cancel' ? undefined : slots.find(s => s.date === command.date && s.time === command.time);
+    let request = keys.current.get(identity);
+    if (!request) { request = { key: 'pt-' + Date.now() + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2), slotId: slot?.id, version: original?.version ?? 0 }; keys.current.set(identity, request); }
+    pending.current = true; setBusy(true);
+    try {
+      if (command.type !== 'cancel' && !request.slotId) return { ok: false, message: '공개된 시간을 다시 불러와 선택해 주세요.' };
+      const result = command.type === 'cancel' ? await authApi.cancelBooking(command.id, request.version, request.key)
+        : command.type === 'move' ? await authApi.moveBooking(command.id, request.slotId!, request.version, request.key) : await authApi.book(request.slotId!, request.key);
+      keys.current.delete(identity); await refresh();
+      return { ok: true, state, booking: result.booking };
+    } catch (e) {
+      // 응답 유실 재시도에는 같은 키를 사용한다. 업무 거절만 새 선택으로 다시 요청한다.
+      if (e instanceof ApiError && e.status !== 0) keys.current.delete(identity);
+      if (e instanceof ApiError && e.status === 401) expireSession();
+      return { ok: false, message: e instanceof Error ? e.message : '예약 처리 결과를 확인하지 못했어요. 같은 내용으로 다시 시도해 주세요.' };
+    } finally { pending.current = false; setBusy(false); }
+  }
+  return <Context.Provider value={{ state, slots, trainerName, registered, month, setMonth, loading, busy, error, refresh, change }}>{children}</Context.Provider>;
 }
-// [기능] useBookingPreview 함수: 화면에서 공통 예약 예시 상태와 변경 함수를 가져옵니다.
-export function useBookingPreview() {
-  const value = useContext(Context);
-  if (!value) throw new Error('Booking preview provider is missing');
-  return value;
-}
+export function useBookingPreview() { const value = useContext(Context); if (!value) throw new Error('Booking provider is missing'); return value; }

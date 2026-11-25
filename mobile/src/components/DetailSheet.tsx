@@ -11,7 +11,7 @@ export function DetailSheet({ visible, title, onClose, children, footer }: { vis
       <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="상세 안내 닫기" onPress={onClose} />
       <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 20) }]}>
         <View style={styles.handle} accessible={false} />
-        <View style={styles.heading}><View style={styles.titleArea}><Text style={styles.eyebrow}>Test Gym App · 미리보기</Text><Text accessibilityRole="header" style={styles.title}>{title}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable></View>
+        <View style={styles.heading}><View style={styles.titleArea}><Text style={styles.eyebrow}>Test Gym App</Text><Text accessibilityRole="header" style={styles.title}>{title}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={onClose} style={styles.close}><Text style={styles.closeText}>×</Text></Pressable></View>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.body}>{children}</ScrollView>
         {footer && <View style={styles.footer}>{footer}</View>}
       </View>

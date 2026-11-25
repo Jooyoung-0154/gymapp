@@ -1,7 +1,7 @@
 // [목적] AuthService.java 파일: 계정 로그인·운영자 추가 인증·회원 승인·일회용 코드·세션을 DB로 처리합니다. 변경 요청은 operation의 트랜잭션 안에서 실행됩니다.
 package kr.gym;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.security.MessageDigest;
 import java.time.*;
@@ -189,13 +189,84 @@ public class AuthService {
         audit(actor,"MEMBERSHIP",membershipId.toString(),"REGISTER","MEMBERSHIP_REGISTERED");
         return new Reply(201,Map.of("membershipId",membershipId.toString()),null);
     }
-    public Reply members(Actor actor) {
-        var rows=db.queryForList("SELECT a.id account_id,m.id member_id,a.phone_ciphertext,a.display_name_ciphertext,a.status account_status,m.status,a.security_version FROM gym.accounts a JOIN gym.members m ON m.account_id=a.id ORDER BY m.id DESC LIMIT 100");
-        return Reply.ok(Map.of("items",rows.stream().map(this::memberView).toList()));
+    Map<String,Object> pauses(Actor actor){return new PauseService(db,crypto).summary(actor);}
+    Map<String,Object> adminPauses(Actor actor){return new PauseService(db,crypto).admin(actor);}
+    Reply requestPause(Actor actor,Map<String,Object> body){return new PauseService(db,crypto).request(actor,body);}
+    Reply cancelPause(Actor actor,String id,Map<String,Object> body){return new PauseService(db,crypto).cancel(actor,id,body);}
+    Reply decidePause(Actor actor,String id,Map<String,Object> body){return new PauseService(db,crypto).decide(actor,id,body);}
+    public Reply members(Actor actor) { return members(actor, ""); }
+    public Reply members(Actor actor,String before) {
+        return members(actor,before,"");
+    }
+    public Reply members(Actor actor,String before,String query) {
+        if(actor==null || !actor.roles().contains("OPERATOR"))throw new ApiError(403,"FORBIDDEN","운영자만 회원 목록을 조회할 수 있습니다.");
+        String cursor=before==null || before.isBlank()?null:id(before);
+        String nameQuery=query.strip().toLowerCase(Locale.ROOT);
+        String phoneQuery=nameQuery.replaceAll("(?U)[\\s-]","");
+        var rows=db.queryForList(memberSelect()+" WHERE a.status<>'WITHDRAWN' AND m.status<>'WITHDRAWN' AND (?::bigint IS NULL OR m.id<?::bigint) ORDER BY m.id DESC LIMIT 101",cursor,cursor);
+        var page=rows.subList(0,Math.min(100,rows.size()));
+        var matches=page.stream().map(this::memberView).filter(member->
+            nameQuery.isEmpty() || member.get("name").toString().toLowerCase(Locale.ROOT).contains(nameQuery) ||
+            (!phoneQuery.isEmpty() && member.get("phone").toString().contains(phoneQuery))
+        ).toList();
+        return Reply.ok(Map.of("items",matches,"nextCursor",rows.size()>100?page.getLast().get("member_id").toString():""));
     }
     // [기능] memberView 메서드: DB 행을 화면 응답으로 바꾸고 표시할 개인정보를 복호화합니다.
+    private String memberSelect() {
+        String today="(now() AT TIME ZONE 'Asia/Seoul')::date";
+        String expiry="(SELECT max(ms.current_expires_on) FROM gym.memberships ms WHERE ms.member_id=m.id AND ms.status='REGISTERED')";
+        return "SELECT a.id account_id,m.id member_id,a.phone_ciphertext,a.display_name_ciphertext,a.status account_status,m.status,a.security_version,(a.created_at AT TIME ZONE 'Asia/Seoul')::date registered_on,"+expiry+" membership_expires_on,COALESCE("+expiry+",(a.created_at AT TIME ZONE 'Asia/Seoul')::date)<="+today+"-interval '1 year' inactive_year,CASE WHEN EXISTS(SELECT 1 FROM gym.account_roles r WHERE r.account_id=a.id AND r.role IN ('OPERATOR','TRAINER')) THEN '운영자·트레이너 계정은 회원 삭제 대상이 아니에요.' WHEN EXISTS(SELECT 1 FROM gym.memberships ms WHERE ms.member_id=m.id AND ms.status='REGISTERED' AND ms.current_expires_on>="+today+") THEN '남은 시설 이용권을 먼저 정리해 주세요.' WHEN EXISTS(SELECT 1 FROM gym.pt_passes p WHERE p.member_id=m.id AND p.status='REGISTERED' AND (p.balance>0 OR p.held_count>0)) THEN '남은 PT 횟수를 먼저 정리해 주세요.' WHEN EXISTS(SELECT 1 FROM gym.pt_bookings b WHERE b.member_id=m.id AND b.status='CONFIRMED') THEN '진행 중인 예약을 먼저 정리해 주세요.' WHEN EXISTS(SELECT 1 FROM gym.pause_requests p WHERE p.member_id=m.id AND (p.status='REQUESTED' OR (p.status IN ('APPROVED','ACTIVE') AND p.actual_until>="+today+"))) THEN '진행 중인 휴회 신청을 먼저 정리해 주세요.' ELSE '' END deletion_blocked_reason FROM gym.accounts a JOIN gym.members m ON m.account_id=a.id";
+    }
     private Map<String,Object> memberView(Map<String,Object> row) {
-        return Map.of("accountId",row.get("account_id").toString(),"memberId",row.get("member_id").toString(),"name",crypto.decrypt((byte[])row.get("display_name_ciphertext")),"phone",crypto.decrypt((byte[])row.get("phone_ciphertext")),"status",row.get("status"),"accountStatus",row.get("account_status"),"version",row.get("security_version"));
+        var result=new LinkedHashMap<String,Object>(Map.of("accountId",row.get("account_id").toString(),"memberId",row.get("member_id").toString(),"name",crypto.decrypt((byte[])row.get("display_name_ciphertext")),"phone",crypto.decrypt((byte[])row.get("phone_ciphertext")),"status",row.get("status"),"accountStatus",row.get("account_status"),"version",row.get("security_version")));
+        result.put("registeredOn",Objects.toString(row.get("registered_on"),""));result.put("membershipExpiresOn",Objects.toString(row.get("membership_expires_on"),""));result.put("inactiveYear",Boolean.TRUE.equals(row.get("inactive_year")));result.put("deletionBlockedReason",Objects.toString(row.get("deletion_blocked_reason"),""));
+        return result;
+    }
+    public Reply deleteMembers(Actor actor,Map<String,Object> body) {
+        if(actor==null||!actor.roles().contains("OPERATOR"))throw new ApiError(403,"ACCESS_DENIED","운영자만 회원을 삭제할 수 있어요.");
+        if(!Boolean.TRUE.equals(body.get("confirmed")))throw ApiError.invalid("삭제할 회원을 확인해 주세요.");
+        if(!(body.get("targets") instanceof List<?> targets)||targets.isEmpty()||targets.size()>100)throw ApiError.invalid("삭제할 회원은 한 번에 1~100명 선택해 주세요.");
+        var versions=new TreeMap<Long,Integer>();
+        for(var item:targets) {
+            if(!(item instanceof Map<?,?> target)||!(target.get("accountId") instanceof String accountId)||!(target.get("version") instanceof Number n)||n.doubleValue()!=n.intValue())throw ApiError.invalid("회원 식별 정보가 올바르지 않아요.");
+            long account;try{account=Long.parseLong(id(accountId));}catch(NumberFormatException invalid){throw ApiError.invalid("회원 식별 정보가 올바르지 않아요.");}if(versions.put(account,n.intValue())!=null)throw ApiError.invalid("중복 회원이 선택됐어요.");
+        }
+        boolean inactiveOnly=Boolean.TRUE.equals(body.get("inactiveOnly"));var rows=new ArrayList<Map<String,Object>>();
+        // Lock every target before validation or erasure; a failed batch changes no members.
+        for(var target:versions.entrySet()) {
+            String account=target.getKey().toString();
+            if(account.equals(actor.id()))throw ApiError.invalid("본인 계정은 삭제할 수 없어요.");
+            if(db.queryForList("SELECT id FROM gym.accounts WHERE id=?::bigint FOR UPDATE",account).isEmpty())throw new ApiError(409,"MEMBER_CHANGED","회원 목록을 새로고침해 주세요.");
+            db.queryForList("SELECT id FROM gym.members WHERE account_id=?::bigint FOR UPDATE",account);
+            var found=db.queryForList(memberSelect()+" WHERE a.id=?::bigint AND a.status<>'WITHDRAWN' AND m.status<>'WITHDRAWN'",account);
+            if(found.isEmpty())throw new ApiError(409,"MEMBER_CHANGED","이미 삭제됐거나 변경된 회원이에요. 목록을 새로고침해 주세요.");
+            var row=found.getFirst();
+            if(((Number)row.get("security_version")).intValue()!=target.getValue())throw new ApiError(409,"VERSION_CONFLICT","회원 정보가 변경됐어요. 목록을 새로고침해 주세요.");
+            if(inactiveOnly&&!Boolean.TRUE.equals(row.get("inactive_year")))throw new ApiError(409,"MEMBER_RENEWED","다시 등록한 회원이 포함되어 있어요. 목록을 새로고침해 주세요.");
+            String blocked=Objects.toString(row.get("deletion_blocked_reason"),"");if(!blocked.isEmpty())throw new ApiError(409,"MEMBER_DELETE_BLOCKED",blocked);
+            rows.add(row);
+        }
+        for(var row:rows) {
+            String account=row.get("account_id").toString();
+            redactMemberResponses(account);
+            db.update("UPDATE gym.accounts SET display_name_ciphertext=?,phone_ciphertext=?,phone_lookup_hmac=?,password_hash=NULL,status='WITHDRAWN',security_version=security_version+1,locked_until=NULL,updated_at=now() WHERE id=?::bigint",crypto.encrypt("삭제된 회원"),crypto.encrypt(""),crypto.fingerprint("deleted:"+crypto.randomToken()),account);
+            db.update("UPDATE gym.members SET status='WITHDRAWN' WHERE account_id=?::bigint",account);
+            db.update("UPDATE gym.account_sessions SET revoked_at=now() WHERE account_id=?::bigint AND revoked_at IS NULL",account);
+            db.update("UPDATE gym.auth_codes SET revoked_at=now() WHERE account_id=?::bigint AND revoked_at IS NULL",account);
+            db.update("UPDATE gym.mfa_enrollments SET revoked_at=now(),secret_ciphertext=? WHERE account_id=?::bigint",crypto.encrypt(""),account);
+            db.update("UPDATE gym.member_qr_credentials SET revoked_at=now() WHERE member_id=?::bigint AND revoked_at IS NULL",row.get("member_id"));
+            audit(actor,"ACCOUNT",account,"MEMBER_PII_DELETED",inactiveOnly?"INACTIVE_YEAR_BATCH":"MEMBER_DELETE");
+        }
+        return Reply.ok(Map.of("deletedIds",rows.stream().map(row->row.get("account_id").toString()).toList(),"deletedCount",rows.size()));
+    }
+    private void redactMemberResponses(String account) {
+        byte[] gone=crypto.encrypt(encode(new Reply(410,Map.of("errorCode","ACCOUNT_DELETED","errorMessage","삭제된 회원의 요청입니다."),null)));
+        db.update("UPDATE gym.auth_operations SET response_ciphertext=? WHERE scope=? OR path LIKE ?",gone,"account:"+account,"/admin/accounts/"+account+"/%");
+        // Older administrator registration receipts also contain the original name and phone.
+        for(var op:db.queryForList("SELECT scope,path,request_key,response_ciphertext FROM gym.auth_operations WHERE path='/admin/members'")) {
+            var reply=json.readValue(crypto.decrypt((byte[])op.get("response_ciphertext")),Reply.class);
+            if(account.equals(Objects.toString(reply.data().get("accountId"),"")))db.update("UPDATE gym.auth_operations SET response_ciphertext=? WHERE scope=? AND path=? AND request_key=?",gone,op.get("scope"),op.get("path"),op.get("request_key"));
+        }
     }
     // [기능] requestRegistration: 회원이 전화번호와 비밀번호만으로 승인 대기 계정을 만듭니다.
     public Reply requestRegistration(Map<String,Object> body) {
@@ -234,14 +305,23 @@ public class AuthService {
     // [목적] changeStatus 메서드: 예상 버전으로 동시 수정을 검사하고 회원 상태를 변경합니다. 보안 버전 증가와 세션 폐기로 이전 로그인을 무효화합니다.
     public Reply changeStatus(Actor actor,String accountId,Map<String,Object> body) {
         var row=account(accountId);String state=text(body,"status",20);
-        String reason="ACTIVE".equals(state)?"운영자 회원 승인":text(body,"reason",1000);
-        if(!List.of("ACTIVE","SUSPENDED").contains(state))throw ApiError.invalid("승인 또는 정지를 선택해 주세요.");
+        String reason=switch(state) {
+            case "ACTIVE" -> "운영자 회원 승인";
+            case "REJECTED" -> "운영자 가입 승인 거절";
+            case "SUSPENDED" -> text(body,"reason",1000);
+            default -> throw ApiError.invalid("승인, 승인 거절 또는 정지를 선택해 주세요.");
+        };
         if(!(body.get("expectedVersion") instanceof Number version) || version.intValue()!=((Number)row.get("security_version")).intValue())throw new ApiError(409,"VERSION_CONFLICT","정보가 변경됐습니다. 새로 조회해 주세요.");
         if(!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM gym.members WHERE account_id=?::bigint)",Boolean.class,accountId)))throw new ApiError(404,"NOT_FOUND","회원 계정을 찾을 수 없습니다.");
         if(roles(accountId).contains("OPERATOR"))throw ApiError.invalid("운영자 계정은 회원 상태 변경으로 처리할 수 없습니다.");
         if("WITHDRAWN".equals(row.get("status")))throw ApiError.invalid("탈퇴한 계정입니다.");
+        if("REJECTED".equals(row.get("status")))throw ApiError.invalid("이미 승인 거절된 계정입니다.");
+        if("REJECTED".equals(state) && (!"PENDING".equals(row.get("status")) ||
+            !Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM gym.members WHERE account_id=?::bigint AND status='PENDING')",Boolean.class,accountId)))) {
+            throw ApiError.invalid("승인 대기 중인 신청만 거절할 수 있습니다.");
+        }
         db.update("UPDATE gym.members SET status=?,approved_by=CASE WHEN ?='ACTIVE' THEN ?::bigint ELSE approved_by END,approved_at=CASE WHEN ?='ACTIVE' THEN now() ELSE approved_at END WHERE account_id=?::bigint",state,state,actor.id,state,accountId);
-        String accountState="SUSPENDED".equals(state)?state:(row.get("password_hash")==null?"PENDING":"ACTIVE");
+        String accountState="ACTIVE".equals(state) && row.get("password_hash")==null?"PENDING":state;
         db.update("UPDATE gym.accounts SET status=?,security_version=security_version+1,updated_at=now() WHERE id=?::bigint",accountState,accountId);
         db.update("UPDATE gym.account_sessions SET revoked_at=now() WHERE account_id=?::bigint AND revoked_at IS NULL",accountId);
         auditWithReason(actor,accountId,"STATUS_CHANGE","ADMIN_STATUS_CHANGED",reason);

@@ -1,7 +1,7 @@
 // [목적] DevBootstrap.java 파일: 명시적으로 활성화한 로컬 개발 환경에서 운영자 계정과 시작 안내를 준비합니다. 기존 자격 증명 파일이 있으면 재사용합니다.
 package kr.gym;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.SecureRandom;
@@ -23,7 +23,7 @@ class DevBootstrap implements ApplicationRunner {
     @Override public void run(ApplicationArguments arguments) throws Exception {
         if(!local)throw new IllegalStateException("Development bootstrap requires explicit local mode");
         Map<String,String> credentials;
-        if(Files.exists(file))credentials=json.readValue(Files.readString(file),new com.fasterxml.jackson.core.type.TypeReference<>(){});
+        if(Files.exists(file))credentials=json.readValue(Files.readString(file),new tools.jackson.core.type.TypeReference<>(){});
         else {
             String phone="01000000000",password=crypto.randomToken();byte[] bytes=new byte[20];new SecureRandom().nextBytes(bytes);String secret=Base64.getEncoder().encodeToString(bytes);
             if(Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT FROM gym.accounts WHERE phone_lookup_hmac=?)",Boolean.class,crypto.fingerprint("phone:"+phone))))throw new IllegalStateException("Bootstrap phone already exists; credentials must not be overwritten");

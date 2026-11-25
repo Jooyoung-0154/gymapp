@@ -52,7 +52,8 @@ async function refreshMembers(){
   $('member-list').replaceChildren(element('p','empty','회원 목록을 불러오는 중이에요.'));
   try{const data=await api('/admin/members');$('member-count').textContent=data.items.length;$('member-list').replaceChildren();if(!data.items.length)$('member-list').append(element('p','empty','아직 등록된 회원이 없어요.\n새 회원을 등록해 보세요.'));
     for(const member of data.items){const card=element('article','member'),top=element('div','member-top'),info=element('div');info.append(element('p','member-name',member.name),element('p','member-phone',member.phone));const label=member.status==='SUSPENDED'?'이용 정지':member.status==='PENDING'?'승인 대기':member.accountStatus==='PENDING'?'활성화 대기':'이용 가능';top.append(info,element('span','badge'+(member.status==='SUSPENDED'?' suspended':member.accountStatus==='ACTIVE'?' active':''),label));card.append(top);const actions=element('div','member-actions');
-      if(member.status!=='ACTIVE')actions.append(actionButton('회원 승인',()=>changeStatus(member,'ACTIVE')));
+      if(member.status==='REJECTED')top.lastElementChild.textContent='승인 거절';
+      else if(member.status!=='ACTIVE')actions.append(actionButton('회원 승인',()=>changeStatus(member,'ACTIVE')));
       if(member.status==='ACTIVE'){actions.append(actionButton(member.accountStatus==='PENDING'?'활성화 코드':'비밀번호 재설정',()=>openCode(member)));actions.append(actionButton('이용 정지',()=>changeStatus(member,'SUSPENDED')));}
       card.append(actions);$('member-list').append(card);}
   }catch(error){$('member-list').replaceChildren(element('p','empty','목록을 가져오지 못했어요. 새로고침으로 다시 시도해 주세요.'));throw error;}

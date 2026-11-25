@@ -226,9 +226,9 @@ CREATE TABLE memberships (
 CREATE TABLE pt_passes (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
  member_id bigint NOT NULL REFERENCES members,
- starts_on date NOT NULL,
- original_expires_on date NOT NULL,
- current_expires_on date NOT NULL,
+ starts_on date,
+ original_expires_on date,
+ current_expires_on date,
  balance integer NOT NULL DEFAULT 0 CHECK (balance >= 0),
  held_count integer NOT NULL DEFAULT 0 CHECK (held_count >= 0 AND held_count <= balance),
  status text NOT NULL CHECK (status IN ('REGISTERED','CANCELLED')),
@@ -295,11 +295,42 @@ CREATE TABLE trainer_slots (
  created_by bigint NOT NULL REFERENCES accounts,
  created_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE (id,trainer_id,starts_at,ends_at),
- UNIQUE (trainer_id,starts_at),
- CHECK (ends_at-starts_at=interval '1 hour'),
+ CONSTRAINT trainer_slots_interval_unique UNIQUE (trainer_id,starts_at,ends_at),
+ CHECK (ends_at-starts_at IN (interval '30 minutes',interval '1 hour')),
  CHECK (extract(minute FROM starts_at AT TIME ZONE 'Asia/Seoul') IN (0,30)
   AND extract(second FROM starts_at AT TIME ZONE 'Asia/Seoul')=0)
 );
+CREATE TABLE trainer_weekly_schedule (
+ trainer_id bigint NOT NULL REFERENCES trainers,
+ weekday integer NOT NULL CHECK(weekday BETWEEN 1 AND 7),
+ day_off boolean NOT NULL,
+ start_minute integer NOT NULL CHECK(start_minute BETWEEN 0 AND 1410 AND start_minute%30=0),
+ end_minute integer NOT NULL CHECK(end_minute BETWEEN 30 AND 1440 AND end_minute%30=0),
+ duration_minutes integer NOT NULL CHECK(duration_minutes IN (30,60)),
+ break_start_minute integer,
+ break_end_minute integer,
+ breaks jsonb NOT NULL DEFAULT '[]'::jsonb CHECK(jsonb_typeof(breaks)='array'),
+ changed_by bigint NOT NULL REFERENCES accounts,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(trainer_id,weekday),
+ CHECK(end_minute>start_minute),
+ CHECK((break_start_minute IS NULL AND break_end_minute IS NULL) OR (break_start_minute IS NOT NULL AND break_end_minute IS NOT NULL AND break_start_minute>=start_minute AND break_end_minute<=end_minute AND break_end_minute>break_start_minute AND break_start_minute%30=0 AND break_end_minute%30=0))
+);
+
+CREATE TABLE trainer_date_schedule (
+ trainer_id bigint NOT NULL REFERENCES trainers,
+ schedule_date date NOT NULL,
+ day_off boolean NOT NULL,
+ start_minute integer NOT NULL CHECK(start_minute BETWEEN 0 AND 1410 AND start_minute%30=0),
+ end_minute integer NOT NULL CHECK(end_minute BETWEEN 30 AND 1440 AND end_minute%30=0),
+ duration_minutes integer NOT NULL CHECK(duration_minutes IN (30,60)),
+ breaks jsonb NOT NULL DEFAULT '[]'::jsonb CHECK(jsonb_typeof(breaks)='array'),
+ changed_by bigint NOT NULL REFERENCES accounts,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(trainer_id,schedule_date),
+ CHECK(end_minute>start_minute)
+);
+
 -- [구성] pt_bookings 테이블: PT 예약의 일정·상태·차감 예정 정보를 저장합니다. 외래 키는 연결 대상, CHECK·UNIQUE는 허용 조건을 제한합니다.
 CREATE TABLE pt_bookings (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -325,7 +356,7 @@ CREATE TABLE pt_bookings (
  FOREIGN KEY (assignment_id,member_id,trainer_id) REFERENCES trainer_assignments(id,member_id,trainer_id),
  FOREIGN KEY (slot_id,trainer_id,starts_at,ends_at) REFERENCES trainer_slots(id,trainer_id,starts_at,ends_at),
  FOREIGN KEY (pt_pass_id,member_id) REFERENCES pt_passes(id,member_id),
- CHECK (ends_at-starts_at=interval '1 hour'),
+ CHECK (ends_at-starts_at IN (interval '30 minutes',interval '1 hour')),
  CHECK (charge_due_at=ends_at),
  CHECK ((status='CANCELLED' AND cancelled_at IS NOT NULL AND cancellation_kind IS NOT NULL)
   OR (status<>'CANCELLED' AND cancelled_at IS NULL AND cancellation_kind IS NULL)),
@@ -995,7 +1026,7 @@ CREATE VIEW current_streak_evaluations AS
 
 COMMENT ON TABLE occupancy_windows IS '입장 후 2시간 추정 구간. 실제 퇴장·운동시간이 아니다.';
 COMMENT ON TABLE visits IS '새 날짜 출석과 재입장 기록. 혼잡도 구간과 독립.';
-COMMENT ON TABLE pt_passes IS '시설 회원권과 독립된 PT 계약별 유효기간·잔액·확보 요약.';
+COMMENT ON TABLE pt_passes IS 'PT 등록 횟수·잔액·예약 요약. 날짜는 과거 기록용이며 이용 기간은 시스템에서 제한하지 않는다.';
 COMMENT ON TABLE streak_evaluations IS '휴회·휴무는 카운트 보존. 재판정은 revision 증가.';
 COMMENT ON SCHEMA gym_private IS '분리보존·접속기록·파기 대장. 일반 서비스 계정 접근 금지.';
 REVOKE ALL ON SCHEMA gym,gym_private FROM PUBLIC;

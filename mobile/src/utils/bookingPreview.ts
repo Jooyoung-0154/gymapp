@@ -3,14 +3,14 @@
 // [구성] id는 예약 ID, date는 예약 날짜, time은 시작 시간, status는 예약 상태, journal은 생략 가능한 수업 일지입니다.
 // [목적] PreviewBooking.status는 scheduled·completed·cancelled·late_cancelled 중 하나입니다.
 export type PreviewBooking = {
-  id: string; date: string; time: string;
+  id: string; date: string; time: string; durationMinutes?: number;
   status: 'scheduled' | 'completed' | 'cancelled' | 'late_cancelled';
-  journal?: string;
+  journal?: string; charged?: boolean; version?: number; slotId?: string; trainerName?: string;
 };
 // [정의] BookingState는 앱이 공유하는 전체 예시 예약 상태 타입입니다.
 // [구성] bookings는 예약 배열, remaining은 잔여 PT 횟수, nextId는 새 예시 예약 ID를 만들 때 쓰는 순번입니다.
 // [목적] BookingState.remaining에서 예약 확보 횟수를 빼면 추가 예약 가능한 횟수가 됩니다.
-export type BookingState = { bookings: PreviewBooking[]; remaining: number; nextId: number };
+export type BookingState = { bookings: PreviewBooking[]; remaining: number; nextId: number; held?: number; available?: number; serverTime?: string };
 // [정의] BookingCommand는 예시 예약을 변경할 명령을 정의하는 유니온 타입입니다.
 // [구성] create 명령은 date·time, move 명령은 id·date·time, cancel 명령은 id를 가집니다.
 // [목적] BookingCommand.type 값에 따라 필요한 필드가 달라져 잘못된 명령 조합을 타입 검사로 제한합니다.
@@ -33,13 +33,13 @@ export function initialBookingState(): BookingState {
   ] };
 }
 // [기능] heldCredits 함수: 예정 예약과 늦은 취소가 잡고 있는 횟수를 셉니다.
-export function heldCredits(state: BookingState): number { return state.bookings.filter(b => b.status === 'scheduled' || b.status === 'late_cancelled').length; }
+export function heldCredits(state: BookingState): number { return state.held ?? state.bookings.filter(b => b.status === 'scheduled' || b.status === 'late_cancelled').length; }
 // [기능] availableCredits 함수: 실제 잔여 예시 횟수에서 예약으로 묶인 횟수를 빼 추가 예약 가능 횟수를 계산합니다.
-export function availableCredits(state: BookingState): number { return state.remaining - heldCredits(state); }
+export function availableCredits(state: BookingState): number { return state.available ?? state.remaining - heldCredits(state); }
 // [기능] startsAt 함수: 예약 날짜와 시간을 한국 표준시로 해석해 비교용 밀리초로 변환합니다.
 export function startsAt(booking: Pick<PreviewBooking, 'date' | 'time'>): number { return Date.parse(`${booking.date}T${booking.time}:00+09:00`); }
 // [기능] endTime 함수: 예시 수업 길이 60분을 기준으로 종료 시각 문자열을 만듭니다.
-export function endTime(time: string): string { return `${String(Number(time.slice(0, 2)) + 1).padStart(2, '0')}:${time.slice(3)}`; }
+export function endTime(time: string, durationMinutes = 60): string { const minutes = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + durationMinutes; return `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`; }
 // [기능] dateLabel 함수: 날짜를 월.일(요일) 표시로 변환합니다.
 export function dateLabel(date: string): string {
   const [year, month, day] = date.split('-').map(Number);

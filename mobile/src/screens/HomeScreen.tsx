@@ -1,8 +1,10 @@
+import { FacilityHolidayNotice } from '../components/FacilityHolidayNotice';
+import { useStreak } from '../hooks/useStreak';
 import { useOccupancy } from '../hooks/useOccupancy';
 import { useNavigate } from '../navigation/router';
 import { useAuth } from '../state/AuthContext';
 import { useMembership } from '../hooks/useMembership';
-// [목적] HomeScreen.tsx 파일: 혼잡도·이용권·출석 요약과 다음 예약을 보여 줍니다. 혼잡도·이용권·QR은 실제 API를 사용하고 연속 출석·예약 요약은 예시입니다.
+// [목적] HomeScreen.tsx 파일: 혼잡도·이용권·출석 요약과 다음 예약을 보여 줍니다. 혼잡도·이용권·QR·연속 출석은 실제 API를 사용하고 예약 요약은 예시입니다.
 import { StreakProgress } from '../components/StreakProgress';
 
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -15,20 +17,22 @@ import { useBookingPreview } from '../state/BookingPreviewContext';
 import { heldCredits, dateLabel, endTime, startsAt } from '../utils/bookingPreview';
 
 export function HomeScreen({ onOpenBookings, onOpenAttendance, onOpenMy, active = true }: { active?: boolean; onOpenBookings: () => void; onOpenAttendance: () => void; onOpenMy: () => void }) {
-  const membership = useMembership(active);
   const occupancy = useOccupancy(active);
   const navigate = useNavigate();
   const { account } = useAuth();
   const member = account?.roles.includes('MEMBER') ?? false;
+  const streak = useStreak(active && member);
+  const membership = useMembership(active, streak.data?.cumulativeRewardDays ?? 0);
   const insets = useSafeAreaInsets();
-  const { state } = useBookingPreview();
+  const { state, trainerName, error: bookingError, loading: bookingLoading } = useBookingPreview();
   const nextBooking = state.bookings.filter(b => b.status === 'scheduled').sort((a, b) => startsAt(a) - startsAt(b))[0];
-  const nextBookingLabel = nextBooking ? `${dateLabel(nextBooking.date)} ${nextBooking.time}–${endTime(nextBooking.time)}` : '예정된 예약이 없어요';
+  const nextBookingLabel = bookingError ? '예약 조회 실패' : bookingLoading && !state.serverTime ? '예약 조회 중' : nextBooking ? `${dateLabel(nextBooking.date)} ${nextBooking.time}–${endTime(nextBooking.time, nextBooking.durationMinutes)}` : bookingError ? '예약 조회 실패' : bookingLoading ? '예약 조회 중' : '예정된 예약이 없어요';
 
 
 
   return (
     <View style={styles.screen}>
+      <FacilityHolidayNotice active={active && member} accountId={account?.accountId} />
       <View style={[styles.header, { paddingTop: insets.top + 8, minHeight: insets.top + 76 }]}>
         <Text style={styles.gymName} accessibilityRole="header">{data.gymName}</Text>
       </View>
@@ -65,20 +69,20 @@ export function HomeScreen({ onOpenBookings, onOpenAttendance, onOpenMy, active 
 
         <Pressable
           style={({ pressed }) => [styles.attendance, pressed && styles.cardPressed]}
-          accessibilityRole="button" accessibilityLabel={`현재 연속 출석 예시 ${data.attendance.streakDays}일, 다음 보상까지 출석 ${data.attendance.daysUntilReward}일`}
+          accessibilityRole="button" accessibilityLabel={`현재 연속 출석 ${streak.data?.streakDays ?? "조회 중"}일`}
           onPress={onOpenAttendance}
         >
-          <Text style={styles.sectionTitle}>현재 연속 출석</Text><View style={styles.streakRight}><StreakProgress days={data.attendance.streakDays} /><DesignIcon name="chevron" /></View>
+          <Text style={styles.sectionTitle}>현재 연속 출석</Text><View style={styles.streakRight}>{streak.data ? <StreakProgress days={streak.data.rewardedToday && streak.data.streakDays === 0 ? 10 : streak.data.streakDays} /> : <Text style={styles.caption}>{streak.error ? '조회 실패' : '조회 중'}</Text>}<DesignIcon name="chevron" /></View>
         </Pressable>
 
         <Pressable
           style={({ pressed }) => [styles.nextBooking, pressed && styles.cardPressed]}
-          accessibilityRole="button" accessibilityLabel={`다음 예약 예시, ${nextBookingLabel}`}
+          accessibilityRole="button" accessibilityLabel={`다음 예약, ${nextBookingLabel}`}
           onPress={onOpenBookings}
         >
           <View style={styles.between}><Text style={styles.sectionTitle}>다음 예약</Text><DesignIcon name="chevron" /></View>
           <Text style={styles.bookingTime}>{nextBookingLabel}</Text>
-          <Text style={styles.caption}>{nextBooking ? `개인 PT · ${data.nextBooking.trainerName} 트레이너` : '담당 트레이너의 빈 시간을 확인해 보세요.'}</Text>
+          <Text style={styles.caption}>{nextBooking ? `개인 PT · ${nextBooking.trainerName || trainerName}` : '담당 트레이너의 빈 시간을 확인해 보세요.'}</Text>
           <Text style={styles.bookingDetail}>{nextBooking ? `현재 예약 횟수 ${heldCredits(state)}회 · 상세 보기` : '내 예약 보기'}</Text>
         </Pressable>
       </ScrollView>

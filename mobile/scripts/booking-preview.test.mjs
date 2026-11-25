@@ -75,3 +75,10 @@ test('zero available credits and out-of-window booking attempts are rejected', (
   assert.equal(applyBookingCommand(state,{type:'create',date:'2026-11-14',time:'13:00'}).ok,false);
   assert.equal(applyBookingCommand(initialBookingState(),{type:'create',date:'2027-01-02',time:'13:00'}).ok,false);
 });
+
+
+test('lesson end time supports half-hour, hour and midnight', async () => {
+  const {endTime} = await import('../src/utils/bookingPreview.ts');
+  assert.equal(endTime('09:00',30),'09:30');assert.equal(endTime('09:30',30),'10:00');
+  assert.equal(endTime('09:30',60),'10:30');assert.equal(endTime('23:30',30),'00:00');
+});

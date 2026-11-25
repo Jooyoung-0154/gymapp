@@ -51,10 +51,10 @@ function MemberTabContent({ desktopPreview }: { desktopPreview: boolean }) {
 
   return (
     <View style={styles.screen}>
-      <Text style={{ color: colors.readableMuted, textAlign: 'center', fontSize: 11, padding: 6 }}>회원정보·이용권·QR·출석·혼잡도 연동 · 연속 출석·예약은 예시</Text>
+      <Text style={{ color: colors.readableMuted, textAlign: 'center', fontSize: 11, padding: 6 }}>회원정보·이용권·QR·출석·혼잡도 연동 · PT 예약 연동</Text>
       {tabs.map(tab => (
         <View key={tab.key} style={[styles.screen, activeTab !== tab.key && styles.hidden]}>
-          {tab.key === 'home' ? <HomeScreen active={activeTab === 'home'} onOpenBookings={openBookings} onOpenAttendance={() => setActiveTab('attendance')} onOpenMy={openMy} /> : tab.key === 'attendance' ? <AttendanceScreen active={activeTab === 'attendance'} /> : tab.key === 'booking' ? <BookingScreen section={bookingSection} onSectionChange={setBookingSection} /> : !operator && <MyPageScreen active={activeTab === 'my'} onOpenBookings={openBookings} />}
+          {tab.key === 'home' ? <HomeScreen active={activeTab === 'home'} onOpenBookings={openBookings} onOpenAttendance={() => setActiveTab('attendance')} onOpenMy={openMy} /> : tab.key === 'attendance' ? <AttendanceScreen active={activeTab === 'attendance'} /> : tab.key === 'booking' ? <BookingScreen active={activeTab === 'booking'} section={bookingSection} onSectionChange={setBookingSection} /> : !operator && <MyPageScreen active={activeTab === 'my'} onOpenBookings={openBookings} />}
         </View>
       ))}
       <View style={[styles.bottomBar, { paddingBottom: desktopPreview ? 9 : Math.max(insets.bottom, 12) }]}>

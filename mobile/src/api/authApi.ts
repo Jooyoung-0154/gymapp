@@ -1,13 +1,53 @@
+import type { PreviewBooking } from "../utils/bookingPreview";
+export type PtSlot = {
+  id: string;
+  date: string;
+  time: string;
+  durationMinutes: number;
+  status: "available" | "reserved" | "full" | "past" | "expired" | "closed";
+};
+export type PtSummary = {
+  bookings: PreviewBooking[];
+  remaining: number;
+  held: number;
+  available: number;
+  slots: PtSlot[];
+  trainerName: string;
+  registered: boolean;
+  today: string;
+  serverTime: string;
+};
+export type TrainerBreak = {startsAt: string; endsAt: string};
+export type TrainerScheduleDay = { weekday: number; off: boolean; startsAt: string; endsAt: string; durationMinutes: 30 | 60; breaks?: TrainerBreak[]; breakEnabled?: boolean; breakStartsAt?: string; breakEndsAt?: string };
+export type TrainerDateOverride = {date: string; day: TrainerScheduleDay};
+export type PtSettings = {
+  accounts: { id: string; name: string; phone: string }[];
+  trainers: { id: string; name: string; phone: string }[];
+};
+export type StreakSummary = {
+  streakDays: number;
+  daysUntilReward: number;
+  cumulativeRewardDays: number;
+  rewardedToday: boolean;
+  status: "ready" | "pending";
+  today: string;
+};
 // [정의] AttendanceMonth는 서버가 조회한 본인의 월별 출석 결과입니다.
 // [구성] attendanceDates는 유효 방문을 날짜별로 합친 목록, today는 한국 기준 서버 날짜입니다.
 export type AttendanceMonth = {
-  memberId: string; month: string; attendanceDates: string[];
-  attendanceCount: number; today: string; earliestMonth: string;
+  memberId: string;
+  month: string;
+  attendanceDates: string[];
+  attendanceCount: number;
+  today: string;
+  earliestMonth: string;
 };
 // [목적] authApi.ts 파일: 로그인·내 정보·로그아웃 요청을 담당합니다. 쿠키 기반 인증과 CSRF 토큰을 사용하며 비밀번호를 JS 저장소에 보관하지 않습니다.
 // [정의] Account는 서버에서 받은 사용자 계정 정보의 구조를 정의하는 객체 타입입니다.
 // [구성] accountId는 계정 ID, name은 표시 이름, phone은 전화번호, roles는 권한 문자열 배열, status는 계정 상태 문자열입니다.
 // [목적] Account 타입은 /me 응답과 앱의 로그인 계정 상태에 사용됩니다.
+export type PauseRequest = {id: string; memberId: string; membershipId: string; from: string; until: string; days: number; version: number; status: 'REQUESTED'|'APPROVED'|'ACTIVE'|'ENDED'|'REJECTED'|'CANCELLED'; reason: string; name?: string; phone?: string};
+export type PauseSummary = {today: string; annualLimit: number; usedDays: number; usageByYear: Record<string,number>; requests: PauseRequest[]};
 export type Account = {
   // [정의] Account.accountId는 서버가 부여한 계정 식별자이며 문자열로 전달됩니다.
   accountId: string;
@@ -19,7 +59,7 @@ export type Account = {
   // [구성] Account.roles는 MEMBER·OPERATOR 등 계정에 부여된 권한 이름의 배열입니다.
   roles: string[];
   // [정의] Account.status는 ACTIVE 등 서버에서 받은 계정 상태입니다. 현재 타입은 문자열 전체를 허용합니다.
-  status: string
+  status: string;
 };
 // [정의] ApiError는 HTTP 상태 코드와 오류 식별자를 담는 API 요청 실패 클래스입니다. export는 다른 파일에서 ApiError를 가져올 수 있게 합니다.
 // [정의] ApiError는 Error를 상속합니다. ApiError.message는 안내 문구, ApiError.stack은 호출 경로이며 instanceof ApiError는 오류 종류를 검사합니다.
@@ -36,72 +76,244 @@ export class ApiError extends Error {
   constructor(status: number, code: string, message: string) {
     // [처리 흐름] ApiError 생성자의 super(message) 호출: super(message)는 부모 생성자를 호출해 Error.message를 설정합니다.
     // [처리 흐름] ApiError 생성자의 this 참조: this는 지금 생성하는 오류 객체이며, 전달받은 상태 코드와 오류 코드를 각 필드에 보관합니다.
-    super(message); this.status = status; this.code = code;
+    super(message);
+    this.status = status;
+    this.code = code;
   }
 }
 
 /** Cookies stay in the platform cookie store; passwords/tokens are never saved in JS storage. */
 // [기능] createAuthApi 함수: 서버 주소와 전송 함수를 받아 인증 요청 객체를 만듭니다. 전송 함수를 바꿔 테스트할 수 있습니다.
-export function createAuthApi(baseUrl: string, transport: typeof fetch = fetch) {
-  async function request<T>(path: string, body?: object, commandKey?: string): Promise<T> {
+export function createAuthApi(
+  baseUrl: string,
+  transport: typeof fetch = fetch,
+) {
+  async function request<T>(
+    path: string,
+    body?: object,
+    commandKey?: string,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (signal?.aborted) abort();
+    signal?.addEventListener("abort", abort);
     // [구성] timer 변수: 15초 후 이 요청을 중단합니다. 성공·실패와 관계없이 finally에서 타이머를 정리합니다.
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const headers: Record<string, string> = { Accept: 'application/json' };
+      const headers: Record<string, string> = { Accept: "application/json" };
       if (body !== undefined) {
         // Fetch a fresh token before each command, including logout.
-        const csrf = await request<{ token: string; headerName: string }>('/auth/csrf');
+        const csrf = await request<{ token: string; headerName: string }>(
+          "/auth/csrf",
+        );
         headers[csrf.headerName] = csrf.token;
-        headers['Content-Type'] = 'application/json';
+        headers["Content-Type"] = "application/json";
         // [처리 흐름] request 함수의 headers['Idempotency-Key']: 변경 요청 식별자를 만들어 서버의 중복 처리 검사에 전달합니다. 이 코드는 자동 재시도를 수행하지 않습니다.
-        headers['Idempotency-Key'] = commandKey ?? makeCommandKey();
+        headers["Idempotency-Key"] = commandKey ?? makeCommandKey();
       }
-      const response = await transport(baseUrl.replace(/\/$/, '') + '/api/v1' + path, {
-        method: body === undefined ? 'GET' : 'POST', credentials: 'include',
-        headers, body: body === undefined ? undefined : JSON.stringify(body), signal: controller.signal,
-      });
+      const response = await transport(
+        baseUrl.replace(/\/$/, "") + "/api/v1" + path,
+        {
+          method: body === undefined ? "GET" : "POST",
+          credentials: "include",
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: controller.signal,
+        },
+      );
       const payload = await response.json();
-      if (!response.ok) throw new ApiError(response.status, payload.error?.code ?? 'HTTP_ERROR', payload.error?.message ?? '요청을 처리하지 못했어요.');
-      if (!payload.data) throw new Error('Invalid API response');
+      if (!response.ok)
+        throw new ApiError(
+          response.status,
+          payload.error?.code ?? "HTTP_ERROR",
+          payload.error?.message ?? "요청을 처리하지 못했어요.",
+        );
+      if (!payload.data) throw new Error("Invalid API response");
       return payload.data as T;
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      throw new ApiError(0, 'CONNECTION_FAILED', '서버에 연결하지 못했어요. 네트워크와 서버 주소를 확인해 주세요.');
-    } finally { clearTimeout(timer); }
+      throw new ApiError(
+        0,
+        "CONNECTION_FAILED",
+        "서버에 연결하지 못했어요. 네트워크와 서버 주소를 확인해 주세요.",
+      );
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
   }
   return {
-    me: () => request<Account>('/me'),
-    attendance: (month: string) => request<AttendanceMonth>('/me/attendance?month=' + encodeURIComponent(month)),
-    login: (phone: string, password: string) => request<{ mfaRequired?: boolean; challengeId?: string; approvalPending?: boolean }>('/auth/login', { phone, password }),
-    register: (phone: string, password: string) => request('/auth/register', { phone, password }),
-    verifyMfa: (challengeId: string, totp: string) => request('/auth/mfa/verify', { challengeId, totp }),
-    nickname: (nickname: string) => request<Account>('/me/nickname', { nickname }),
-    members: () => request<{ items: MemberSummary[] }>('/admin/members'),
-    membership: () => request<Membership>('/me/membership'),
-    issueQr: () => request<EntryQr>('/me/qr', {}),
-    qrStatus: (credentialId: string) => request<{ used: boolean; expired: boolean; revoked: boolean }>('/me/qr/' + encodeURIComponent(credentialId)),
-    occupancy: () => request<Occupancy>('/occupancy'),
-    registerScanner: () => request<{ deviceId: string }>('/admin/checkin-devices', {}),
-    checkin: (deviceId: string, qrToken: string, key: string) => request<CheckinResult>('/admin/checkins', { deviceId, qrToken }, key),
-    facilitySettings: () => request<FacilitySettings>('/admin/facility-settings'),
-    saveFacilitySettings: (settings: FacilitySettings) => request<FacilitySettings>('/admin/facility-settings', settings),
-    registerMembership: (accountId: string, startsOn: string, expiresOn: string) => request('/admin/accounts/' + accountId + '/membership', { startsOn, expiresOn }),
-    approve: (member: MemberSummary) => request('/admin/accounts/' + member.accountId + '/status', { status: 'ACTIVE', expectedVersion: member.version }),
-    logout: () => request('/auth/logout', {}),
+    pt: (month: string) =>
+      request<PtSummary>("/me/pt?month=" + encodeURIComponent(month)),
+    book: (slotId: string, key: string) =>
+      request<{ booking: PreviewBooking }>("/me/bookings", { slotId }, key),
+    moveBooking: (id: string, slotId: string, version: number, key: string) =>
+      request<{ booking: PreviewBooking }>(
+        "/me/bookings/" + id + "/move",
+        { slotId, version },
+        key,
+      ),
+    cancelBooking: (id: string, version: number, key: string) =>
+      request<{ booking: PreviewBooking }>(
+        "/me/bookings/" + id + "/cancel",
+        { version },
+        key,
+      ),
+    ptSettings: () => request<PtSettings>("/admin/pt/settings"),
+    trainerSchedule: (trainerId: string) => request<{days: TrainerScheduleDay[]; saved: boolean}>("/admin/pt/schedule?trainerId=" + encodeURIComponent(trainerId)),
+    saveTrainerSchedule: (trainerId: string, days: TrainerScheduleDay[]) => request<{published: number}>("/admin/pt/schedule", {trainerId, days}),
+    trainerScheduleDates: (trainerId: string, month: string) => request<{overrides: TrainerDateOverride[]}>("/admin/pt/schedule-dates?trainerId=" + encodeURIComponent(trainerId) + "&month=" + encodeURIComponent(month)),
+    saveTrainerScheduleDate: (trainerId: string, date: string, day: TrainerScheduleDay) => request<{published: number}>("/admin/pt/schedule-date", {trainerId, date, day}),
+    resetTrainerScheduleDate: (trainerId: string, date: string) => request<{published: number}>("/admin/pt/schedule-date", {trainerId, date, reset: true}),
+    searchPtPeople: (kind: 'member' | 'account', query: string, signal?: AbortSignal) => request<{people: {id: string; name: string; phone: string; ptRemaining: number}[]; hasMore: boolean}>("/admin/pt/people?kind=" + kind + "&q=" + encodeURIComponent(query), undefined, undefined, signal),
+    addTrainer: (accountId: string) =>
+      request("/admin/pt/trainers", { accountId }),
+    addPtPass: (body: {
+      accountId: string;
+      trainerId: string;
+      credits: number;
+    }) => request("/admin/pt/passes", body),
+    publishPtSlot: (trainerId: string, date: string, time: string) =>
+      request("/admin/pt/slots", { trainerId, date, time }),
+    me: () => request<Account>("/me"),
+    streak: () => request<StreakSummary>("/me/streak"),
+    attendance: (month: string) =>
+      request<AttendanceMonth>(
+        "/me/attendance?month=" + encodeURIComponent(month),
+      ),
+    login: (phone: string, password: string) =>
+      request<{
+        mfaRequired?: boolean;
+        challengeId?: string;
+        approvalPending?: boolean;
+      }>("/auth/login", { phone, password }),
+    register: (phone: string, password: string) =>
+      request("/auth/register", { phone, password }),
+    verifyMfa: (challengeId: string, totp: string) =>
+      request("/auth/mfa/verify", { challengeId, totp }),
+    nickname: (nickname: string) =>
+      request<Account>("/me/nickname", { nickname }),
+    members: (before?: string, query?: string, signal?: AbortSignal) => {
+      const params = new URLSearchParams();
+      if (before) params.set("before", before);
+      if (query) params.set("q", query);
+      const search = params.toString();
+      return request<{ items: MemberSummary[]; nextCursor?: string }>(
+        "/admin/members" + (search ? "?" + search : ""), undefined, undefined, signal,
+      );
+    },
+    membership: () => request<Membership>("/me/membership"),
+    issueQr: () => request<EntryQr>("/me/qr", {}),
+    qrStatus: (credentialId: string) =>
+      request<{ used: boolean; expired: boolean; revoked: boolean }>(
+        "/me/qr/" + encodeURIComponent(credentialId),
+      ),
+    pauses: () => request<PauseSummary>("/me/pauses"),
+    requestPause: (from: string, until: string, key?: string) => request("/me/pauses",{from,until},key),
+    cancelPause: (id: string, version: number) => request("/me/pauses/"+id+"/cancel",{version}),
+    adminPauses: () => request<{requests: PauseRequest[]}>("/admin/pauses"),
+    decidePause: (id: string, version: number, decision: 'APPROVE'|'REJECT', reason: string) => request<{extendedDays?: number; cancelledBookings?: number}>("/admin/pauses/"+id+"/decision",{version,decision,reason}),
+    occupancy: () => request<Occupancy>("/occupancy"),
+    facilityStatus: () => request<FacilityStatus>("/me/facility-status"),
+    registerScanner: () =>
+      request<{ deviceId: string }>("/admin/checkin-devices", {}),
+    checkin: (deviceId: string, qrToken: string, key: string) =>
+      request<CheckinResult>("/admin/checkins", { deviceId, qrToken }, key),
+    facilitySettings: () =>
+      request<FacilitySettings>("/admin/facility-settings"),
+    saveFacilitySettings: (settings: FacilitySettings) =>
+      request<FacilitySettings>("/admin/facility-settings", settings),
+    deleteMembers: (targets: {accountId: string; version: number}[], inactiveOnly: boolean, key?: string) => request<{deletedIds: string[]; deletedCount: number}>("/admin/members/delete", {targets, inactiveOnly, confirmed: true}, key),
+    registerMembership: (
+      accountId: string,
+      startsOn: string,
+      expiresOn: string,
+    ) =>
+      request("/admin/accounts/" + accountId + "/membership", {
+        startsOn,
+        expiresOn,
+      }),
+    approve: (member: MemberSummary) =>
+      request("/admin/accounts/" + member.accountId + "/status", {
+        status: "ACTIVE",
+        expectedVersion: member.version,
+      }),
+    reject: (member: MemberSummary) =>
+      request("/admin/accounts/" + member.accountId + "/status", {
+        status: "REJECTED",
+        expectedVersion: member.version,
+      }),
+    logout: () => request("/auth/logout", {}),
   };
 }
 
-
-
-export type MemberSummary = { accountId: string; name: string; phone: string; status: string; accountStatus: string; version: number };
+export type MemberSummary = {
+  accountId: string;
+  name: string;
+  phone: string;
+  status: string;
+  accountStatus: string;
+  version: number;
+  registeredOn?: string;
+  membershipExpiresOn?: string;
+  inactiveYear?: boolean;
+  deletionBlockedReason?: string;
+};
 // [정의] Membership은 본인의 시설 이용권입니다. 미등록 상태에는 날짜가 없습니다.
-export type Membership = { registered: boolean; startsOn?: string; expiresOn?: string; remainingDays?: number; status?: 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' };
+export type Membership = {
+  registered: boolean;
+  startsOn?: string;
+  expiresOn?: string;
+  remainingDays?: number;
+  status?: "ACTIVE" | "SCHEDULED" | "EXPIRED";
+};
 // [정의] QR 토큰은 회원 화면의 메모리에만 보관하며 로그·URL·기기 저장소에 저장하지 않습니다.
-export type EntryQr = { credentialId: string; token: string; serverTime: string; expiresAt: string; refreshAfterSeconds: number };
-export type Occupancy = { people: number; level: 'QUIET' | 'NORMAL' | 'CROWDED' | 'UNCONFIGURED'; serverTime: string; refreshSeconds: number; staleSeconds: number };
-export type CheckinResult = { accepted: boolean; duplicate: boolean; memberName: string; attendanceDate: string; checkedInAt: string; visitId: string; admissionKind: string };
-export type OpeningHours = { weekday: number; closed: boolean; opensAt: string; closesAt: string; overnight: boolean };
-export type FacilitySettings = { name: string; normalFrom: number | null; crowdedFrom: number | null; hours: OpeningHours[] };
+export type EntryQr = {
+  credentialId: string;
+  token: string;
+  serverTime: string;
+  expiresAt: string;
+  refreshAfterSeconds: number;
+};
+export type Occupancy = {
+  people: number;
+  level: "QUIET" | "NORMAL" | "CROWDED" | "UNCONFIGURED";
+  serverTime: string;
+  refreshSeconds: number;
+  staleSeconds: number;
+};
+export type CheckinResult = {
+  accepted: boolean;
+  duplicate: boolean;
+  memberName: string;
+  attendanceDate: string;
+  checkedInAt: string;
+  visitId: string;
+  admissionKind: string;
+};
+export type OpeningHours = {
+  weekday: number;
+  closed: boolean;
+  opensAt: string;
+  closesAt: string;
+  overnight: boolean;
+};
+export type FacilityStatus = {date: string; name: string; closed: boolean; configured: boolean; kind: 'REGULAR' | 'SPECIAL' | 'OPEN' | 'UNKNOWN'; serverTime: string};
+export type FacilitySettings = {
+  name: string;
+  normalFrom: number | null;
+  crowdedFrom: number | null;
+  hours: OpeningHours[];
+};
 // [기능] 변경 요청 식별자는 통신 오류 후 같은 요청을 재전송할 때 재사용할 수 있습니다.
-export function makeCommandKey() { return 'mobile-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2); }
+export function makeCommandKey() {
+  return (
+    "mobile-" +
+    Date.now().toString(36) +
+    "-" +
+    Math.random().toString(36).slice(2) +
+    "-" +
+    Math.random().toString(36).slice(2)
+  );
+}

@@ -1,4 +1,5 @@
-// [목적] AttendanceScreen은 로그인한 회원의 월별 실제 출석을 조회합니다. 보상 집계는 후속 구현입니다.
+import { useStreak } from '../hooks/useStreak';
+// [목적] AttendanceScreen은 로그인한 회원의 월별 실제 출석을 조회합니다. 연속 출석·보상도 본인 API를 사용합니다.
 import { CalendarLegend, marks } from '../components/CalendarLegend';
 import { calendarToday } from '../utils/calendarToday';
 import { useAttendance } from '../hooks/useAttendance';
@@ -15,6 +16,7 @@ const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
 export function AttendanceScreen({ active = true }: { active?: boolean }) {
   const insets = useSafeAreaInsets();
+  const streak = useStreak(active);
   const initialToday = calendarToday();
   const [month, setMonth] = useState<CalendarMonth>({ year: Number(initialToday.slice(0,4)), month: Number(initialToday.slice(5,7)) });
   const key = monthKey(month);
@@ -78,18 +80,19 @@ export function AttendanceScreen({ active = true }: { active?: boolean }) {
             <View style={styles.numberRow}><Text style={styles.statNumber}>{count ?? '—'}</Text><Text style={styles.unit}>일</Text></View>
           </View>
           <View style={styles.divider} />
-          <View style={styles.stat} accessible accessibilityLabel="현재 연속 출석 집계 준비 중">
+          <View style={styles.stat} accessible accessibilityLabel={`현재 연속 출석 ${streak.data?.streakDays ?? "조회 중"}일`}>
             <Text style={styles.statLabel}>현재 연속 출석</Text>
-            <View style={styles.numberRow}><Text style={styles.statNumber}>—</Text><Text style={styles.unit}>일</Text></View>
+            <View style={styles.numberRow}><Text style={styles.statNumber}>{streak.data?.streakDays ?? '—'}</Text><Text style={styles.unit}>일</Text></View>
           </View>
         </View>
 
         <View style={styles.reward}>
           <Text style={styles.rewardTitle}>누적 보상 확인</Text>
           <View style={styles.rewardRule}><Text style={styles.rewardRuleText}>10일 연속 출석 시</Text><View style={styles.rewardHighlight}><Text style={styles.rewardHighlightText}>이용일 1일</Text></View><Text style={styles.rewardRuleText}>추가</Text></View>
-          <View style={styles.rewardRow}><Text style={styles.rewardLabel}>누적 보상</Text><Text style={styles.rewardValue}>집계 준비 중</Text></View>
-          <View style={styles.rewardRow}><Text style={styles.rewardLabel}>다음 보상까지</Text><Text style={styles.rewardValue}>집계 준비 중</Text></View>
-          <Text style={styles.policy}>연속 출석과 보상은 집계 기능 연결 후 표시돼요.</Text>
+          <View style={styles.rewardRow}><Text style={styles.rewardLabel}>누적 보상</Text><Text style={styles.rewardValue}>{streak.data ? `${streak.data.cumulativeRewardDays}일` : '—'}</Text></View>
+          <View style={styles.rewardRow}><Text style={styles.rewardLabel}>다음 보상까지</Text><Text style={styles.rewardValue}>{streak.data ? `출석 ${streak.data.daysUntilReward}일` : '—'}</Text></View>
+          {streak.data?.rewardedToday && <Text style={styles.rewardValue}>오늘 보상 획득 · 이용일 1일 추가</Text>}
+          {!!streak.error && <View accessibilityRole="alert"><Text style={styles.policy}>{streak.error}</Text><Pressable accessibilityRole="button" onPress={streak.retry}><Text style={styles.resetLabel}>보상 다시 불러오기</Text></Pressable></View>}
           <Text style={styles.policy}>회원 신청 휴회는 개근 보존이 되지 않아요.</Text>
         </View>
       </ScrollView>

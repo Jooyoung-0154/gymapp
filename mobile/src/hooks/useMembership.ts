@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { authApi } from '../api/client';
 import type { Membership } from '../api/authApi';
-export function useMembership(active: boolean) {
+export function useMembership(active: boolean, rewardRevision = 0) {
   const [membership, setMembership] = useState<Membership | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -11,7 +11,7 @@ export function useMembership(active: boolean) {
     setMembership(null); setError('');
     authApi.membership().then(value => { if (!cancelled) setMembership(value); }).catch(e => { if (!cancelled) setError((e as Error).message); });
     return () => { cancelled = true; };
-  }, [active]);
+  }, [active, rewardRevision]);
   return {
     expiresOn: membership?.expiresOn ?? (error ? '조회 실패' : membership ? '미등록' : '조회 중'),
     startsOn: membership?.startsOn ?? '미등록',

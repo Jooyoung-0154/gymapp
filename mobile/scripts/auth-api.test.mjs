@@ -4,6 +4,33 @@ import assert from 'node:assert/strict';
 import { createAuthApi, ApiError } from '../src/api/authApi.ts';
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
+test('real PT booking sends slot identity, booking version and the preserved retry key', async () => {
+  const calls=[];
+  const api=createAuthApi('http://localhost:8080',async(url,options)=>{
+    calls.push({url,options});
+    return url.endsWith('/csrf')?json({data:{token:'csrf',headerName:'X-XSRF-TOKEN'}}):json({data:{booking:{id:'42'}}});
+  });
+  const key='pt-stable-request-key-000001';
+  await api.moveBooking('42','123',2,key);
+  await api.moveBooking('42','123',2,key);
+  const writes=calls.filter(c=>c.url.endsWith('/42/move'));
+  assert.equal(writes.length,2);
+  for(const call of writes){ assert.deepEqual(JSON.parse(call.options.body),{slotId:'123',version:2});assert.equal(call.options.headers['Idempotency-Key'],key);assert.equal(call.options.credentials,'include'); }
+});
+
+test('streak returns server progress and preserves failure instead of showing sample rewards', async () => {
+  const summary = { streakDays: 0, daysUntilReward: 10, cumulativeRewardDays: 2, rewardedToday: true, status: 'ready', today: '2026-11-17' };
+  const api = createAuthApi('http://localhost:8080', async (url, options) => {
+    assert.equal(url, 'http://localhost:8080/api/v1/me/streak');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.credentials, 'include');
+    return json({data:summary});
+  });
+  assert.deepEqual(await api.streak(),summary);
+  const failing = createAuthApi('http://localhost:8080', async () => json({error:{code:'UNAUTHENTICATED',message:'expired'}},401));
+  await assert.rejects(failing.streak(),e => e instanceof ApiError && e.status === 401);
+});
+
 test('login sends cookie credentials, CSRF and a different command key each time', async () => {
   const calls = [];
   const api = createAuthApi('http://localhost:8080/', async (url, options) => {
@@ -85,4 +112,66 @@ test('common app routes members through nickname setup and retains operator sepa
   assert.equal(accountDestination({ ...account, roles: ['OPERATOR'] }), 'operator');
   assert.equal(accountDestination({ ...account, roles: ['OPERATOR', 'MEMBER'] }), 'operator');
   assert.equal(accountDestination({ ...account, roles: ['TRAINER'] }), 'login');
+});
+
+
+test('PT people search sends the target and encoded query to the backend', async () => {
+  const calls=[];
+  const result={people:[{id:'7',name:'홍길동',phone:'01012345678'}],hasMore:false};
+  const api=createAuthApi('http://localhost:8080',async(url,options)=>{calls.push({url,options});return json({data:result});});
+  assert.deepEqual(await api.searchPtPeople('member','홍 010-1234'),result);
+  const url=new URL(calls[0].url);
+  assert.equal(url.pathname,'/api/v1/admin/pt/people');
+  assert.equal(url.searchParams.get('kind'),'member');assert.equal(url.searchParams.get('q'),'홍 010-1234');
+  assert.equal(calls[0].options.credentials,'include');assert.equal(calls.length,1);
+});
+
+
+test('weekly trainer schedule uses the selected trainer and submits all weekday settings', async () => {
+  const calls=[];const days=[{weekday:1,off:false,startsAt:'09:00',endsAt:'18:00',durationMinutes:30,breakEnabled:true,breakStartsAt:'12:00',breakEndsAt:'13:00'}];
+  const api=createAuthApi('http://localhost:8080',async(url,options)=>{
+    calls.push({url,options});return url.endsWith('/csrf') ? json({data:{token:'csrf',headerName:'X-XSRF-TOKEN'}}) : json({data:{days,published:10}});
+  });
+  await api.trainerSchedule('17');await api.saveTrainerSchedule('17',days);
+  assert.equal(new URL(calls[0].url).searchParams.get('trainerId'),'17');
+  const write=calls.find(call=>call.options.method==='POST');
+  assert.deepEqual(JSON.parse(write.options.body),{trainerId:'17',days});
+  assert.equal(write.options.credentials,'include');
+});
+
+
+test('date schedule APIs load monthly overrides and send a date-specific update or reset', async()=>{
+  const calls=[];const api=createAuthApi('http://localhost:8080',async(url,options)=>{calls.push({url,options});return url.endsWith('/csrf')?json({data:{token:'csrf',headerName:'X-XSRF-TOKEN'}}):json({data:{overrides:[],published:1}});});
+  const day={weekday:4,off:false,startsAt:'09:00',endsAt:'18:00',durationMinutes:30,breaks:[{startsAt:'12:00',endsAt:'13:00'},{startsAt:'15:00',endsAt:'15:30'}]};
+  await api.trainerScheduleDates('17','2026-11');await api.saveTrainerScheduleDate('17','2026-11-26',day);await api.resetTrainerScheduleDate('17','2026-11-26');
+  assert.equal(new URL(calls[0].url).searchParams.get('month'),'2026-11');
+  const writes=calls.filter(call=>call.options.method==='POST');
+  assert.deepEqual(JSON.parse(writes[0].options.body),{trainerId:'17',date:'2026-11-26',day});
+  assert.deepEqual(JSON.parse(writes[1].options.body),{trainerId:'17',date:'2026-11-26',reset:true});
+});
+
+
+test('member holiday status is fetched from its authenticated endpoint',async()=>{
+  const calls=[];const status={date:'2026-11-26',name:'TEST 시설',closed:true,configured:true,kind:'REGULAR',serverTime:'2026-11-25T15:30:00Z'};
+  const api=createAuthApi('http://localhost:8080',async(url,options)=>{calls.push({url,options});return json({data:status});});
+  assert.deepEqual(await api.facilityStatus(),status);assert.equal(new URL(calls[0].url).pathname,'/api/v1/me/facility-status');assert.equal(calls[0].options.credentials,'include');
+});
+
+
+test('member deletion sends reviewed identities and versions with explicit confirmation',async()=>{
+  const calls=[];const api=createAuthApi('http://localhost:8080',async(url,options)=>{calls.push({url,options});return url.endsWith('/csrf')?json({data:{token:'csrf',headerName:'X-XSRF-TOKEN'}}):json({data:{deletedIds:['17'],deletedCount:1}});});
+  await api.deleteMembers([{accountId:'17',version:2}],true,'member-delete-stable-key-123');
+  const write=calls.find(call=>call.options.method==='POST');assert.equal(new URL(write.url).pathname,'/api/v1/admin/members/delete');assert.equal(write.options.headers['Idempotency-Key'],'member-delete-stable-key-123');
+  assert.deepEqual(JSON.parse(write.options.body),{targets:[{accountId:'17',version:2}],inactiveOnly:true,confirmed:true});
+});
+
+
+test('pause requests and decisions preserve identity, version and the request retry key',async()=>{
+  const calls=[];const api=createAuthApi('http://localhost:8080',async(url,options)=>{calls.push({url,options});return url.endsWith('/csrf')?json({data:{token:'csrf',headerName:'X-XSRF-TOKEN'}}):json({data:{id:'7'}});});
+  await api.requestPause('2027-01-01','2027-01-30','pause-request-stable-key-123');
+  await api.decidePause('7',1,'APPROVE','확인');await api.cancelPause('8',2);
+  const writes=calls.filter(call=>call.options.method==='POST');
+  assert.deepEqual(JSON.parse(writes[0].options.body),{from:'2027-01-01',until:'2027-01-30'});assert.equal(writes[0].options.headers['Idempotency-Key'],'pause-request-stable-key-123');
+  assert.deepEqual(JSON.parse(writes[1].options.body),{version:1,decision:'APPROVE',reason:'확인'});
+  assert.equal(new URL(writes[2].url).pathname,'/api/v1/me/pauses/8/cancel');
 });

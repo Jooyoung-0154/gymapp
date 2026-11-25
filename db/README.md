@@ -49,3 +49,8 @@ PUBLIC 권한은 철회했다. RLS는 아직 구성하지 않았다. 사용자�
 일반 원장 변경은 금지하되 적법한 파기를 위한 별도 경로를 둔다. 실제 키 삭제·원문 정정·서비스 기록 파기·백업 선택적 파기는 KMS·파기 작업·저장소와 결합해야 한다. 삭제 대장만 기록하는 것으로 파기 완료가 되지 않는다.
 
 PostgreSQL 구간 배제 제약은 [공식 범위형 문서](https://www.postgresql.org/docs/15/rangetypes.html), 확장은 [btree_gist 문서](https://www.postgresql.org/docs/15/btree-gist.html)를 따른다.
+
+
+2026-11-25: 기존 개발 DB는 `008_pt_count_only.sql`, `009_trainer_weekly_schedule.sql`로 PT 횟수 전용 관리와 요일별 시간표·30분 수업을 지원한다. `tools/prepare-dev-app.ps1`에도 순서대로 포함되어 있다. 기존 기록은 삭제하지 않는다.
+
+2026-11-26: `010_trainer_schedule_details.sql`은 기존 단일 break time을 다중 목록으로 보존하고, 날짜별 시간표 예외와 과거 예약을 보존하는 슬롯 구간 고유 제약을 추가한다. 준비 스크립트에 포함되어 있다.

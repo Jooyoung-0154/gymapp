@@ -1,3 +1,5 @@
+import { AdminPauseScreen } from './src/screens/AdminPauseScreen';
+import { AdminPtScreen } from './src/screens/AdminPtScreen';
 // [목적] App.tsx 파일: 앱의 시작 화면입니다. 글꼴과 안전 영역을 준비하고, 로그인 확인 결과에 따라 로그인 화면 또는 회원 탭을 보여 줍니다.
 import { accountDestination } from './src/utils/authDestination';
 import { useFonts } from 'expo-font';
@@ -68,7 +70,7 @@ function AuthenticatedApp({ desktop }: { desktop: boolean }) {
     <Route path="/entry-qr" element={account?.roles.includes('MEMBER') ? <EntryQrScreen /> : <Navigate to="/" replace />} />
     <Route path="/admin" element={<OperatorGate account={account} fallback={<Navigate to="/" replace />}><AdminLayout /></OperatorGate>}>
       <Route index element={<Navigate to="members" replace />} />
-      {adminSections.map(section => <Route key={section.key} path={section.segment} element={section.key === 'checkin' ? <AdminCheckinScreen /> : section.key === 'settings' ? <AdminFacilitySettingsScreen /> : <AdminMembersScreen key={section.key} section={section.key} />} />)}
+      {adminSections.map(section => <Route key={section.key} path={section.segment} element={section.key === 'pauses' ? <AdminPauseScreen /> : section.key === 'pt' ? <AdminPtScreen /> : section.key === 'checkin' ? <AdminCheckinScreen /> : section.key === 'settings' ? <AdminFacilitySettingsScreen /> : <AdminMembersScreen key={section.key} section={section.key} />} />)}
       <Route path="*" element={<Navigate to="/admin/members" replace />} />
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />

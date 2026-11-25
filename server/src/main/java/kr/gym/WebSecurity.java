@@ -1,7 +1,7 @@
 // [목적] WebSecurity.java 파일: API별 접근 권한, CORS, CSRF, 세션 쿠키 인증 필터와 보안 응답 헤더를 설정합니다.
 package kr.gym;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.io.IOException;
@@ -40,7 +40,7 @@ class WebSecurity {
             .csrf(c->c.csrfTokenRepository(csrf).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .authorizeHttpRequests(c->c
                 .requestMatchers("/api/v1/admin/**","/api/v1/auth/reauthenticate").hasRole("OPERATOR")
-                .requestMatchers("/api/v1/me/attendance","/api/v1/me/qr","/api/v1/me/qr/**").hasRole("MEMBER")
+                .requestMatchers("/api/v1/me/pauses","/api/v1/me/pauses/**","/api/v1/me/facility-status","/api/v1/me/pt","/api/v1/me/bookings","/api/v1/me/bookings/**","/api/v1/me/attendance","/api/v1/me/streak","/api/v1/me/qr","/api/v1/me/qr/**").hasRole("MEMBER")
                 .requestMatchers("/api/v1/occupancy").authenticated()
                 .requestMatchers("/api/v1/me","/api/v1/me/membership","/api/v1/me/nickname","/api/v1/auth/logout").authenticated()
                 .requestMatchers("/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/mfa/verify","/api/v1/auth/code/consume","/api/v1/auth/csrf").permitAll()

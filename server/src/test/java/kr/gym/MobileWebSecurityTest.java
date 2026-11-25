@@ -3,7 +3,7 @@ package kr.gym;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -21,8 +21,58 @@ class MobileWebSecurityTest {
     @Autowired MockMvc mvc;
     @MockitoBean AuthService service;
     @MockitoBean AttendanceService attendance;
+    @MockitoBean StreakService streak;
+    @MockitoBean BookingService bookings;
+    @MockitoBean PtAdminService ptAdmin;
+
+    @Test void realBookingRoutesRequireMemberAndPtSetupRequiresOperator() throws Exception {
+        var member=new AuthService.Actor("17","7",List.of("MEMBER"));
+        var operator=new AuthService.Actor("18","8",List.of("OPERATOR"));
+        when(service.authenticate("pt-member")).thenReturn(member);
+        when(service.authenticate("pt-operator")).thenReturn(operator);
+        when(bookings.summary(member,"2026-11")).thenReturn(Map.of("remaining",0));
+        when(ptAdmin.settings(operator)).thenReturn(Map.of("trainers",List.of()));
+        when(ptAdmin.schedule(operator,"4")).thenReturn(Map.of("days",List.of()));
+        assertThat(mvc.perform(get("/api/v1/me/pt").param("month","2026-11")).andReturn().getResponse().getStatus()).isEqualTo(401);
+        assertThat(mvc.perform(get("/api/v1/me/pt").param("month","2026-11").cookie(new Cookie("GYM_SESSION","pt-member"))).andReturn().getResponse().getStatus()).isEqualTo(200);
+        assertThat(mvc.perform(get("/api/v1/admin/pt/settings").cookie(new Cookie("GYM_SESSION","pt-member"))).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/v1/admin/pt/settings").cookie(new Cookie("GYM_SESSION","pt-operator"))).andReturn().getResponse().getStatus()).isEqualTo(200);
+        assertThat(mvc.perform(post("/api/v1/me/bookings").cookie(new Cookie("GYM_SESSION","pt-member")).contentType("application/json").content("{}" )).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/v1/admin/pt/schedule").param("trainerId","4").cookie(new Cookie("GYM_SESSION","pt-member"))).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/v1/admin/pt/schedule").param("trainerId","4").cookie(new Cookie("GYM_SESSION","pt-operator"))).andReturn().getResponse().getStatus()).isEqualTo(200);
+        verify(bookings,never()).create(any(),anyMap(),anyString());
+    }
+    @Test void facilityHolidayStatusRequiresAMemberSession() throws Exception {
+        var member=new AuthService.Actor("17","7",List.of("MEMBER"));var operator=new AuthService.Actor("18","8",List.of("OPERATOR"));
+        when(service.authenticate("holiday-member")).thenReturn(member);when(service.authenticate("holiday-operator")).thenReturn(operator);
+        when(facility.memberStatus(member)).thenReturn(AuthService.Reply.ok(Map.of("closed",true,"date","2026-11-26")));
+        assertThat(mvc.perform(get("/api/v1/me/facility-status")).andReturn().getResponse().getStatus()).isEqualTo(401);
+        assertThat(mvc.perform(get("/api/v1/me/facility-status").cookie(new Cookie("GYM_SESSION","holiday-operator"))).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/v1/me/facility-status").cookie(new Cookie("GYM_SESSION","holiday-member"))).andReturn().getResponse().getStatus()).isEqualTo(200);
+    }
+    @Test void pauseListsAreScopedToMemberAndOperatorRoles() throws Exception {
+        var member=new AuthService.Actor("17","7",List.of("MEMBER"));var operator=new AuthService.Actor("18","8",List.of("OPERATOR"));
+        when(service.authenticate("pause-member")).thenReturn(member);when(service.authenticate("pause-operator")).thenReturn(operator);
+        when(service.pauses(member)).thenReturn(Map.of("requests",List.of()));when(service.adminPauses(operator)).thenReturn(Map.of("requests",List.of()));
+        assertThat(mvc.perform(get("/api/v1/me/pauses").cookie(new Cookie("GYM_SESSION","pause-member"))).andReturn().getResponse().getStatus()).isEqualTo(200);
+        assertThat(mvc.perform(get("/api/v1/admin/pauses").cookie(new Cookie("GYM_SESSION","pause-member"))).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/v1/admin/pauses").cookie(new Cookie("GYM_SESSION","pause-operator"))).andReturn().getResponse().getStatus()).isEqualTo(200);
+        assertThat(mvc.perform(get("/api/v1/me/pauses")).andReturn().getResponse().getStatus()).isEqualTo(401);
+    }
     @MockitoBean CheckinService checkin;
     @MockitoBean FacilityService facility;
+
+    @Test void streakUsesTheAuthenticatedMemberAndRejectsOtherRoles() throws Exception {
+        var member=new AuthService.Actor("17","7",List.of("MEMBER"));
+        var operator=new AuthService.Actor("18","8",List.of("OPERATOR"));
+        when(service.authenticate("streak-member")).thenReturn(member);
+        when(service.authenticate("streak-operator")).thenReturn(operator);
+        when(streak.summary(member)).thenReturn(Map.of("streakDays",9));
+        assertThat(mvc.perform(get("/api/v1/me/streak")).andReturn().getResponse().getStatus()).isEqualTo(401);
+        assertThat(mvc.perform(get("/api/v1/me/streak").cookie(new Cookie("GYM_SESSION","streak-operator"))).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/v1/me/streak").cookie(new Cookie("GYM_SESSION","streak-member"))).andReturn().getResponse().getStatus()).isEqualTo(200);
+        verify(streak).summary(member);
+    }
 
     @Test void qrIssuanceRequiresMemberAndScannerRequiresOperator() throws Exception {
         assertThat(mvc.perform(get("/api/v1/occupancy")).andReturn().getResponse().getStatus()).isEqualTo(401);
@@ -35,7 +85,7 @@ class MobileWebSecurityTest {
         when(service.operation(anyString(),anyString(),anyString(),anyMap(),any())).thenAnswer(inv->((java.util.function.Supplier<?>)inv.getArgument(4)).get());
         var csrfResponse=mvc.perform(get("/api/v1/auth/csrf")).andReturn().getResponse();
         Cookie csrfCookie=csrfResponse.getCookie("XSRF-TOKEN");
-        String token=new com.fasterxml.jackson.databind.ObjectMapper().readTree(csrfResponse.getContentAsString()).at("/data/token").asText();
+        String token=new tools.jackson.databind.ObjectMapper().readTree(csrfResponse.getContentAsString()).at("/data/token").asText();
         var issue=post("/api/v1/me/qr").header("X-XSRF-TOKEN",token).cookie(csrfCookie).header("Idempotency-Key","qr-issuance-security-test-001").contentType("application/json").content("{}");
         assertThat(mvc.perform(issue.cookie(new Cookie("GYM_SESSION","qr-member"))).andReturn().getResponse().getStatus()).isEqualTo(200);
         var forbiddenIssue=post("/api/v1/me/qr").header("X-XSRF-TOKEN",token).cookie(csrfCookie).contentType("application/json").content("{}").cookie(new Cookie("GYM_SESSION","qr-operator"));
@@ -92,7 +142,7 @@ class MobileWebSecurityTest {
         var actor=new AuthService.Actor("17","1",List.of("OPERATOR"));
         when(service.authenticate("operator-csrf")).thenReturn(actor);
         var tokenResponse=mvc.perform(get("/api/v1/auth/csrf")).andReturn().getResponse();
-        String token=new com.fasterxml.jackson.databind.ObjectMapper().readTree(tokenResponse.getContentAsString()).path("data").path("token").asText();
+        String token=new tools.jackson.databind.ObjectMapper().readTree(tokenResponse.getContentAsString()).path("data").path("token").asText();
         Cookie csrfCookie=tokenResponse.getCookie("XSRF-TOKEN");
         var stale=mvc.perform(post("/api/v1/admin/members").cookie(csrfCookie,new Cookie("GYM_SESSION","operator-csrf"))
             .header("X-XSRF-TOKEN","stale-token").contentType("application/json").content("{}")).andReturn().getResponse();

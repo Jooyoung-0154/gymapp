@@ -13,8 +13,9 @@ class CheckinService {
     private final SecurityTools crypto;
     private final FacilityService facility;
     private final Clock clock;
+    private StreakService streak;
     @org.springframework.beans.factory.annotation.Autowired
-    CheckinService(JdbcTemplate db,SecurityTools crypto,FacilityService facility) { this(db,crypto,facility,Clock.systemUTC()); }
+    CheckinService(JdbcTemplate db,SecurityTools crypto,FacilityService facility,StreakService streak) { this(db,crypto,facility,Clock.systemUTC()); this.streak=streak; }
     CheckinService(JdbcTemplate db,SecurityTools crypto,FacilityService facility,Clock clock) { this.db=db;this.crypto=crypto;this.facility=facility;this.clock=clock; }
     record Admission(String membershipId,String bookingId) {}
     private static void role(AuthService.Actor actor,String role) {
@@ -31,7 +32,7 @@ class CheckinService {
         if(!db.queryForList("SELECT id FROM gym.pause_requests WHERE member_id=?::bigint AND status IN ('APPROVED','ACTIVE','ENDED') AND actual_from<=?::date AND actual_until>=?::date",memberId,today.toString(),today.toString()).isEmpty()) throw new ApiError(409,"MEMBERSHIP_PAUSED","현재 휴회 기간으로 입장할 수 없습니다.");
         var passes=db.queryForList("SELECT id FROM gym.memberships WHERE member_id=?::bigint AND status='REGISTERED' AND starts_on<=?::date AND current_expires_on>=?::date",memberId,today.toString(),today.toString());
         if(!passes.isEmpty()) return new Admission(passes.getFirst().get("id").toString(),null);
-        var bookings=db.queryForList("SELECT b.id FROM gym.pt_bookings b JOIN gym.pt_passes p ON p.id=b.pt_pass_id WHERE b.member_id=?::bigint AND b.status='CONFIRMED' AND b.starts_at<=? AND b.ends_at>? AND p.status='REGISTERED' AND p.starts_on<=?::date AND p.current_expires_on>=?::date ORDER BY b.starts_at LIMIT 1",memberId,Timestamp.from(now.plusSeconds(1800)),Timestamp.from(now),today.toString(),today.toString());
+        var bookings=db.queryForList("SELECT b.id FROM gym.pt_bookings b JOIN gym.pt_passes p ON p.id=b.pt_pass_id WHERE b.member_id=?::bigint AND b.status='CONFIRMED' AND b.starts_at<=? AND b.ends_at>? AND p.status='REGISTERED' ORDER BY b.starts_at LIMIT 1",memberId,Timestamp.from(now.plusSeconds(1800)),Timestamp.from(now));
         if(!bookings.isEmpty()) return new Admission(null,bookings.getFirst().get("id").toString());
         throw new ApiError(409,"NO_VALID_MEMBERSHIP","유효한 시설 이용권이나 입장 가능한 PT 예약이 없습니다.");
     }
@@ -93,6 +94,7 @@ class CheckinService {
         db.update("UPDATE gym.member_qr_credentials SET used_at=? WHERE id=?",Timestamp.from(now),qr.get("id"));
         db.update("INSERT INTO gym.checkin_requests(device_id,request_key,payload_fingerprint,qr_credential_id,result_code,visit_id,received_at,processed_at) VALUES(?::bigint,?,?,?, ?,?,?,?)",deviceId,requestKey,hash,qr.get("id"),duplicate?"DUPLICATE":"SUCCESS",visitId,Timestamp.from(now),Timestamp.from(now));
         db.update("UPDATE gym.checkin_devices SET last_seen_at=? WHERE id=?::bigint",Timestamp.from(now),deviceId);
+        if(streak!=null) streak.reconcile(memberId);
         return AuthService.Reply.ok(Map.of("accepted",true,"duplicate",duplicate,"memberName",crypto.decrypt((byte[])member.get("display_name_ciphertext")),"attendanceDate",date.toString(),"checkedInAt",now.toString(),"visitId",visitId.toString(),"admissionKind",admission.membershipId()!=null?"FACILITY":"PT_ONLY"));
     }
     private static Instant instant(Object value) { return value==null?null:((Timestamp)value).toInstant(); }

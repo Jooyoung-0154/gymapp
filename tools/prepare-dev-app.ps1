@@ -27,6 +27,20 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Operator login migration failed' }
     & $pg @pgArgs -f (Join-Path $projectRoot 'db\005_checkin_runtime.sql')
     if ($LASTEXITCODE -ne 0) { throw 'Check-in migration failed' }
+    & $pg @pgArgs -f (Join-Path $projectRoot 'db\006_streak_runtime.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'Streak permission migration failed' }
+    & $pg @pgArgs -f (Join-Path $projectRoot 'db\007_pt_booking_runtime.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'PT booking migration failed' }
+    & $pg @pgArgs -f (Join-Path $projectRoot 'db\008_pt_count_only.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'PT count-only migration failed' }
+    & $pg @pgArgs -f (Join-Path $projectRoot 'db\009_trainer_weekly_schedule.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'Weekly trainer schedule migration failed' }
+    & $pg @pgArgs -f (Join-Path $projectRoot 'db\010_trainer_schedule_details.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'Trainer schedule details migration failed' }
+    & $pg @pgArgs -f (Join-Path $projectRoot 'db\011_registration_rejection.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'Registration rejection migration failed' }
+    & $pg @pgArgs -f (Join-Path $projectRoot 'db\011_pause_runtime.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'Pause runtime migration failed' }
     # Values below are machine-generated hex strings. No user SQL is interpolated.
     # [처리 흐름] $roleSql의 앱 전용 DB 역할·권한 설정: 앱 전용 DB 역할을 준비하고 인증 처리에 필요한 테이블·시퀀스 권한을 부여합니다.
     $roleSql = "DO `$`$ BEGIN IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='gym_app') THEN CREATE ROLE gym_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION; END IF; END `$`$; ALTER ROLE gym_app PASSWORD '$($secret.password)'; GRANT CONNECT ON DATABASE gym_dev TO gym_app; GRANT USAGE ON SCHEMA gym TO gym_app; GRANT SELECT,INSERT,UPDATE ON gym.accounts,gym.account_roles,gym.members,gym.auth_codes,gym.mfa_enrollments,gym.account_sessions,gym.login_attempts,gym.auth_challenges,gym.auth_operations TO gym_app; GRANT SELECT,INSERT ON gym.audit_events TO gym_app; GRANT USAGE,SELECT ON SEQUENCE gym.accounts_id_seq,gym.members_id_seq,gym.auth_codes_id_seq,gym.mfa_enrollments_id_seq,gym.account_sessions_id_seq,gym.login_attempts_id_seq,gym.audit_events_id_seq TO gym_app;"
