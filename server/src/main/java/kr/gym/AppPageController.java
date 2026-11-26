@@ -6,6 +6,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 
 @Controller
 class AppPageController {
-    @GetMapping({"/entry-qr","/entry-qr/","/admin","/admin/","/admin/members","/admin/members/","/admin/approvals","/admin/approvals/","/admin/memberships","/admin/memberships/","/admin/checkin","/admin/checkin/","/admin/settings","/admin/settings/"})
+    @GetMapping({"/notifications","/notification-settings","/posts","/posts/","/admin/posts","/admin/posts/","/trainer","/trainer/","/admin/pt","/admin/pt/","/admin/pauses","/admin/pauses/","/entry-qr","/entry-qr/","/admin","/admin/","/admin/members","/admin/members/","/admin/approvals","/admin/approvals/","/admin/memberships","/admin/memberships/","/admin/checkin","/admin/checkin/","/admin/settings","/admin/settings/"})
     String adminPage() { return "forward:/index.html"; }
 }

@@ -1,4 +1,10 @@
 import type { PreviewBooking } from "../utils/bookingPreview";
+// [정의] 게시 상태와 조회 버전은 서버가 관리하며 회원은 게시된 소식만 받습니다.
+export type GymPost = {id: string; type: 'NOTICE'|'TIP';title: string;body: string;status: 'DRAFT'|'PUBLISHED'|'UNPUBLISHED';pinned: boolean;version: number;date: string;videoLinks: string[];images: {id: string;position: number}[]};
+export type InboxItem = {id:string;title:string;body:string;type:string;date:string;read:boolean};
+export type Inbox = {items:InboxItem[];nextCursor:string;unread:number};
+export type NotificationSettings = Record<'booking'|'membership'|'journal'|'reward'|'pause'|'trainer',boolean>;
+export type NotificationPreferences = {settings:NotificationSettings;version:number};
 export type PtSlot = {
   id: string;
   date: string;
@@ -46,8 +52,10 @@ export type AttendanceMonth = {
 // [정의] Account는 서버에서 받은 사용자 계정 정보의 구조를 정의하는 객체 타입입니다.
 // [구성] accountId는 계정 ID, name은 표시 이름, phone은 전화번호, roles는 권한 문자열 배열, status는 계정 상태 문자열입니다.
 // [목적] Account 타입은 /me 응답과 앱의 로그인 계정 상태에 사용됩니다.
-export type PauseRequest = {id: string; memberId: string; membershipId: string; from: string; until: string; days: number; version: number; status: 'REQUESTED'|'APPROVED'|'ACTIVE'|'ENDED'|'REJECTED'|'CANCELLED'; reason: string; name?: string; phone?: string};
+export type PauseRequest = {id: string; memberId: string; membershipId: string; from: string; until: string; days: number; version: number; status: 'REQUESTED'|'APPROVED'|'ACTIVE'|'ENDED'|'REJECTED'|'CANCELLED'; reason: string; name?: string; phone?: string; annualUsage?: {year: number; usedDays: number; approvedDays: number; pendingDays: number; totalDays: number}[]; bulkEligible?: boolean};
 export type PauseSummary = {today: string; annualLimit: number; usedDays: number; usageByYear: Record<string,number>; requests: PauseRequest[]};
+export type TrainerLesson = {id: string; memberName: string; date: string; time: string; durationMinutes: number; journal: string; version: number; attended: boolean; editable: boolean};
+export type TrainerAssignment = {assignmentId: string; trainerId: string; trainerName?: string};
 export type Account = {
   // [정의] Account.accountId는 서버가 부여한 계정 식별자이며 문자열로 전달됩니다.
   accountId: string;
@@ -144,6 +152,10 @@ export function createAuthApi(
     }
   }
   return {
+    notifications: (before='') => request<Inbox>('/me/notifications?'+new URLSearchParams({before})),
+    readNotification: (id:string) => request('/me/notifications/'+encodeURIComponent(id)+'/read',{}),
+    notificationPreferences: () => request<NotificationPreferences>('/me/notification-preferences'),
+    saveNotificationPreferences: (value:NotificationPreferences,key:string) => request<NotificationPreferences>('/me/notification-preferences',value,key),
     pt: (month: string) =>
       request<PtSummary>("/me/pt?month=" + encodeURIComponent(month)),
     book: (slotId: string, key: string) =>
@@ -160,6 +172,15 @@ export function createAuthApi(
         { version },
         key,
       ),
+    trainerLessons: () => request<{lessons: TrainerLesson[]}>("/trainer/lessons"),
+    saveTrainerJournal: (id: string, body: string, version: number, attended: boolean, key?: string) => request<{journalId: string; version: number}>("/trainer/lessons/"+id+"/journal",{body,version,attended},key),
+    posts: (admin: boolean,q = '',type = '',before = '',signal?: AbortSignal) => request<{items: GymPost[];nextCursor: string}>((admin?'/admin/posts':'/posts')+'?'+new URLSearchParams({q,type,before}),undefined,undefined,signal),
+    post: (admin: boolean,id: string) => request<GymPost>((admin?'/admin/posts/':'/posts/')+encodeURIComponent(id)),
+    changePostImage: (post: string,image: string|null,version: number,base64: string|undefined,key: string) => request<GymPost>('/admin/posts/'+encodeURIComponent(post)+'/images'+(image?'/'+encodeURIComponent(image):''),{version,base64},key),
+    savePost: (id: string|null,body: object,key: string) => request<GymPost>('/admin/posts'+(id?'/'+encodeURIComponent(id):''),body,key),
+    deletePost: (id:string,version:number,key:string) => request<{id:string;deleted:boolean}>('/admin/posts/'+encodeURIComponent(id),{publication:'DELETE',version,confirmed:true},key),
+    trainerAssignment: (accountId: string) => request<TrainerAssignment>("/admin/pt/assignment?accountId="+encodeURIComponent(accountId)),
+    assignTrainer: (accountId: string, trainerId: string, expectedAssignmentId: string) => request<TrainerAssignment>("/admin/pt/assignment",{accountId,trainerId,expectedAssignmentId}),
     ptSettings: () => request<PtSettings>("/admin/pt/settings"),
     trainerSchedule: (trainerId: string) => request<{days: TrainerScheduleDay[]; saved: boolean}>("/admin/pt/schedule?trainerId=" + encodeURIComponent(trainerId)),
     saveTrainerSchedule: (trainerId: string, days: TrainerScheduleDay[]) => request<{published: number}>("/admin/pt/schedule", {trainerId, days}),
@@ -213,7 +234,8 @@ export function createAuthApi(
     requestPause: (from: string, until: string, key?: string) => request("/me/pauses",{from,until},key),
     cancelPause: (id: string, version: number) => request("/me/pauses/"+id+"/cancel",{version}),
     adminPauses: () => request<{requests: PauseRequest[]}>("/admin/pauses"),
-    decidePause: (id: string, version: number, decision: 'APPROVE'|'REJECT', reason: string) => request<{extendedDays?: number; cancelledBookings?: number}>("/admin/pauses/"+id+"/decision",{version,decision,reason}),
+    approvePauses: (targets: {id: string; version: number}[], key?: string) => request<{approvedCount: number; extendedDays: number; cancelledBookings: number}>("/admin/pauses/approve-batch",{targets},key),
+    decidePause: (id: string, version: number, decision: 'APPROVE'|'REJECT', reason = '') => request<{extendedDays?: number; cancelledBookings?: number}>("/admin/pauses/"+id+"/decision",{version,decision,reason}),
     occupancy: () => request<Occupancy>("/occupancy"),
     facilityStatus: () => request<FacilityStatus>("/me/facility-status"),
     registerScanner: () =>

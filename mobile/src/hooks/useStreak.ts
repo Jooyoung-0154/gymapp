@@ -1,3 +1,4 @@
+// [목적] 화면이 활성화된 동안 실제 출석 보상을 조회하고 통신 오류를 구분합니다.
 import { useEffect, useState } from 'react';
 import { authApi } from '../api/client';
 import { ApiError, type StreakSummary } from '../api/authApi';

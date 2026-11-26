@@ -18,7 +18,8 @@ test('each administrator feature has its own matching route', () => {
   for (const section of adminSections) {
     assert.equal(matchRoutes(routes, section.path).at(-1).route.path, section.segment);
   }
-  assert.equal(new Set(adminSections.map(section => section.path)).size, 7);
+  assert.equal(new Set(adminSections.map(section => section.path)).size, 8);
+  assert.ok(adminSections.some(section => section.path === '/admin/posts'));
   assert.equal(matchRoutes(routes, '/admin/unknown'), null);
 });
 test('approval and membership pages display only eligible members and support search', () => {

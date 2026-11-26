@@ -24,6 +24,9 @@ class AuthFlowTest {
     @Autowired ObjectMapper json;
     String phone,secret,password="TestOnly!Password123"; String operatorId;
     @BeforeEach void operatorFixture() {
+        // [처리 흐름] 동시 요청은 별도 스레드에서 커밋하므로 tools/test-server.ps1의 폐기용 DB에서만 실행합니다.
+        String database=db.queryForObject("SELECT current_database()",String.class);
+        if(database==null || !database.matches("gym_test_[0-9a-f]{32}"))throw new IllegalStateException("Run tools/test-server.ps1: authentication tests require a disposable database.");
         createOperatorFixture(true);
     }
     void createOperatorFixture(boolean enrollMfa) {

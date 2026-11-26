@@ -111,7 +111,7 @@ test('common app routes members through nickname setup and retains operator sepa
   assert.equal(accountDestination({ ...account, nicknameRequired: false, name: '운동회원' }), 'member');
   assert.equal(accountDestination({ ...account, roles: ['OPERATOR'] }), 'operator');
   assert.equal(accountDestination({ ...account, roles: ['OPERATOR', 'MEMBER'] }), 'operator');
-  assert.equal(accountDestination({ ...account, roles: ['TRAINER'] }), 'login');
+  assert.equal(accountDestination({ ...account, roles: ['TRAINER'] }), 'trainer');
 });
 
 
@@ -174,4 +174,26 @@ test('pause requests and decisions preserve identity, version and the request re
   assert.deepEqual(JSON.parse(writes[0].options.body),{from:'2027-01-01',until:'2027-01-30'});assert.equal(writes[0].options.headers['Idempotency-Key'],'pause-request-stable-key-123');
   assert.deepEqual(JSON.parse(writes[1].options.body),{version:1,decision:'APPROVE',reason:'확인'});
   assert.equal(new URL(writes[2].url).pathname,'/api/v1/me/pauses/8/cancel');
+});
+
+
+test('pause bulk approval submits reviewed versions without a processing reason',async()=>{
+  const calls=[];const api=createAuthApi('http://localhost:8080',async(url,options)=>{calls.push({url,options});return url.endsWith('/csrf')?json({data:{token:'csrf',headerName:'X-XSRF-TOKEN'}}):json({data:{approvedCount:2}});});
+  const targets=[{id:'1',version:1},{id:'2',version:3}];await api.approvePauses(targets,'pause-batch-stable-key-123');
+  const write=calls.find(call=>call.options.method==='POST');assert.deepEqual(JSON.parse(write.options.body),{targets});assert.equal(write.options.headers['Idempotency-Key'],'pause-batch-stable-key-123');
+  assert.equal(new URL(write.url).pathname,'/api/v1/admin/pauses/approve-batch');
+});
+
+
+test('pause rejection sends the reason for the member history',async()=>{
+  const calls=[];const api=createAuthApi('http://localhost:8080',async(url,options)=>{calls.push({url,options});return url.endsWith('/csrf')?json({data:{token:'csrf',headerName:'X-XSRF-TOKEN'}}):json({data:{id:'7',status:'REJECTED'}});});
+  await api.decidePause('7',3,'REJECT','기간을 다시 선택해 주세요.');
+  const write=calls.find(call=>call.options.method==='POST');assert.deepEqual(JSON.parse(write.options.body),{version:3,decision:'REJECT',reason:'기간을 다시 선택해 주세요.'});
+});
+
+
+test('trainer journal and reassignment commands include ownership-safe identities and versions',async()=>{
+ const calls=[];const api=createAuthApi('http://localhost:8080',async(url,options)=>{calls.push({url,options});return url.endsWith('/csrf')?json({data:{token:'csrf',headerName:'X-XSRF-TOKEN'}}):json({data:{version:1}});});
+ await api.saveTrainerJournal('7','수업 내용',0,true,'trainer-journal-stable-key-123');await api.assignTrainer('9','3','12');
+ const writes=calls.filter(call=>call.options.method==='POST');assert.deepEqual(JSON.parse(writes[0].options.body),{body:'수업 내용',version:0,attended:true});assert.equal(writes[0].options.headers['Idempotency-Key'],'trainer-journal-stable-key-123');assert.deepEqual(JSON.parse(writes[1].options.body),{accountId:'9',trainerId:'3',expectedAssignmentId:'12'});
 });

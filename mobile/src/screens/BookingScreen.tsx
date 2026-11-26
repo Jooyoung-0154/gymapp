@@ -8,7 +8,6 @@ import { MemberPage } from '../components/MemberPage';
 import { DetailSheet } from '../components/DetailSheet';
 import { DesignIcon } from '../components/DesignIcon';
 import { memberStyles as ui } from '../components/memberStyles';
-import { memberPreview as member } from '../data/memberPreview';
 import { useBookingPreview } from '../state/BookingPreviewContext';
 import { availableCredits, canChange, cancellationKind, dateLabel, endTime, heldCredits, startsAt, type PreviewBooking } from '../utils/bookingPreview';
 import { calendarCells, monthKey, shiftMonth, type CalendarMonth } from '../utils/attendanceCalendar';

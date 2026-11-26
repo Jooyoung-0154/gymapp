@@ -39,10 +39,13 @@ class WebSecurity {
             .requestCache(c->c.disable()).formLogin(c->c.disable()).httpBasic(c->c.disable()).logout(c->c.disable())
             .csrf(c->c.csrfTokenRepository(csrf).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .authorizeHttpRequests(c->c
+                // [기능] 최초 요청의 인증을 마친 SSE의 종료·오류 비동기 디스패치를 허용합니다.
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                .requestMatchers("/api/v1/trainer/**").hasRole("TRAINER")
                 .requestMatchers("/api/v1/admin/**","/api/v1/auth/reauthenticate").hasRole("OPERATOR")
                 .requestMatchers("/api/v1/me/pauses","/api/v1/me/pauses/**","/api/v1/me/facility-status","/api/v1/me/pt","/api/v1/me/bookings","/api/v1/me/bookings/**","/api/v1/me/attendance","/api/v1/me/streak","/api/v1/me/qr","/api/v1/me/qr/**").hasRole("MEMBER")
-                .requestMatchers("/api/v1/occupancy").authenticated()
-                .requestMatchers("/api/v1/me","/api/v1/me/membership","/api/v1/me/nickname","/api/v1/auth/logout").authenticated()
+                .requestMatchers("/api/v1/posts","/api/v1/posts/**","/api/v1/occupancy").authenticated()
+                .requestMatchers("/api/v1/me/notifications","/api/v1/me/notifications/**","/api/v1/me/notification-preferences","/api/v1/me","/api/v1/me/membership","/api/v1/me/nickname","/api/v1/auth/logout").authenticated()
                 .requestMatchers("/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/mfa/verify","/api/v1/auth/code/consume","/api/v1/auth/csrf").permitAll()
                 .requestMatchers("/api/**").denyAll().anyRequest().permitAll())
             .exceptionHandling(c->c.authenticationEntryPoint((request,response,error)->failure(response,json,401,"UNAUTHENTICATED","다시 로그인해 주세요."))
@@ -54,7 +57,7 @@ class WebSecurity {
             .headers(c->c.contentSecurityPolicy(p->p.policyDirectives("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")))
             .addFilterBefore(new OncePerRequestFilter(){
                 @Override protected void doFilterInternal(HttpServletRequest request,HttpServletResponse response,FilterChain chain) throws ServletException,IOException {
-                    if(request.getContentLengthLong()>8192){failure(response,json,413,"BODY_TOO_LARGE","요청 내용이 너무 큽니다.");return;}
+                    if(request.getContentLengthLong()>ApiController.bodyLimit(request.getRequestURI())){failure(response,json,413,"BODY_TOO_LARGE","요청 내용이 너무 큽니다.");return;}
                     // [처리 흐름] 인증 필터의 GYM_SESSION 쿠키 조회: 요청 쿠키의 GYM_SESSION을 읽어 DB 세션을 검증합니다.
                     String token=null;
                     if(request.getCookies()!=null) for(Cookie cookie:request.getCookies())if(cookie.getName().equals("GYM_SESSION"))token=cookie.getValue();

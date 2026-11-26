@@ -1,3 +1,4 @@
+// [목적] 공통 운영시간을 근무 요일에 적용하고 24시간·자정 이후 종료를 계산합니다.
 import type { OpeningHours } from '../api/authApi';
 
 export function bulkFacilityHours(hours: OpeningHours[], common: Pick<OpeningHours, 'opensAt' | 'closesAt' | 'overnight'>): OpeningHours[] {

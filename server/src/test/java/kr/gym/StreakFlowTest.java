@@ -57,6 +57,15 @@ class StreakFlowTest {
         assertThat(run(19).get("cumulativeRewardDays")).isEqualTo(2);
         assertThat(run(19).get("streakDays")).isEqualTo(0);
     }
+    // [기능] 실제 10일 보상 지급 경로가 시설 만료 예정도 새 날짜로 교체하는지 검증합니다.
+    @Test void immediateRewardExtensionReschedulesFutureExpiryNotifications() {
+        var expiry=LocalDate.now(CheckinRules.SEOUL).plusDays(30);
+        db.update("UPDATE gym.memberships SET current_expires_on=?::date,version=version+1 WHERE id=?",expiry.toString(),pass);
+        for(int i=0;i<10;i++)visit(i,true);
+        assertThat(run(9).get("cumulativeRewardDays")).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT current_expires_on FROM gym.memberships WHERE id=?",java.sql.Date.class,pass).toLocalDate()).isEqualTo(expiry.plusDays(1));
+        assertThat(db.queryForList("SELECT scheduled_at FROM gym.notification_jobs WHERE membership_id=? AND status='PENDING' ORDER BY scheduled_at",pass).stream().map(r->BookingService.instant(r.get("scheduled_at"))).toList()).containsExactly(expiry.minusDays(6).atTime(9,0).atZone(CheckinRules.SEOUL).toInstant(),expiry.atTime(9,0).atZone(CheckinRules.SEOUL).toInstant());
+    }
     @Test void holidayPreservesProgressButDoesNotAddAttendance() {
         db.update("UPDATE gym.weekly_opening_hours SET is_closed=true,opens_at=null,closes_at=null,closing_day_offset=0 WHERE iso_weekday=4 AND effective_from='2025-11-01'");
         visit(0,true);visit(1,true);visit(2,true);visit(4,true);

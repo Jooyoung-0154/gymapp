@@ -1,3 +1,4 @@
+// [목적] 달력에서 선택한 날짜의 시간표 예외를 저장하거나 주간 설정으로 복원합니다.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 import { authApi } from '../api/client';

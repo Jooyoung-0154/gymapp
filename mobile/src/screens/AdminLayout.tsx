@@ -13,8 +13,8 @@ function AdminAppShell() {
   const insets = useSafeAreaInsets();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const { logout } = useAuth();
-  const { members, busy, error, notice } = useAdmin();
+  const { account, logout } = useAuth();
+  const { members, busy, error, notice, pendingPauseCount } = useAdmin();
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const form = adminBackTarget(pathname, search) === '/admin/memberships';
@@ -34,12 +34,14 @@ function AdminAppShell() {
       <Text accessibilityRole="header" style={styles.title}>{form ? '이용권 등록' : '관리자'}</Text>
       {form ? <View style={styles.headerSpacer} /> : <Pressable accessibilityRole="button" accessibilityLabel="운영자 로그아웃" disabled={busy || logoutBusy} onPress={() => void signOut()} style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}><Text style={styles.headerActionText}>{logoutBusy ? '종료 중' : '로그아웃'}</Text></Pressable>}
     </View>
+    {!form && account?.roles.includes('TRAINER') && <Pressable accessibilityRole="link" onPress={()=>navigate('/trainer')} style={styles.headerAction}><Text style={styles.headerActionText}>내 PT 수업 일지</Text></Pressable>}
     {!form && <ScrollView horizontal style={styles.menuScroll} contentContainerStyle={styles.menu} accessibilityRole="tablist" accessibilityLabel="관리자 앱 메뉴">
       {adminSections.map(section => {
         const selected = pathname.replace(/\/$/, '') === section.path;
         return <Pressable key={section.key} accessibilityRole="tab" accessibilityState={{ selected, disabled: busy || logoutBusy }} disabled={busy || logoutBusy} onPress={() => navigate(section.path)} style={({ pressed }) => [styles.menuItem, selected && styles.selectedMenu, pressed && styles.pressed]}>
           <Text style={[styles.menuText, selected && styles.selectedMenuText]}>{section.label}</Text>
           {section.key === 'approvals' && pendingCount > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{pendingCount}</Text></View>}
+          {section.key === 'pauses' && (pendingPauseCount===null||pendingPauseCount>0) && <View style={styles.badge}><Text accessibilityLabel={`휴회 승인 대기 ${pendingPauseCount??'조회 중'}`} style={styles.badgeText}>{pendingPauseCount??'…'}</Text></View>}
         </Pressable>;
       })}
     </ScrollView>}

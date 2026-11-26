@@ -1,3 +1,4 @@
+// [목적] 관리자 경로·회원 필터·입력 날짜·이용권 기간 계산을 공통으로 관리합니다.
 // [정의] 관리자 상단 메뉴와 경로를 함께 관리합니다. 새 기능은 여기에 메뉴를 추가합니다.
 import type { MemberSummary } from '../api/authApi';
 export const adminSections = [
@@ -7,6 +8,7 @@ export const adminSections = [
   { key: 'pt', segment: 'pt', path: '/admin/pt', label: 'PT 이용권·시간표', description: 'PT 이용권과 담당 트레이너, 공개 시간을 등록하세요.' },
   { key: 'pauses', segment: 'pauses', path: '/admin/pauses', label: '휴회 관리', description: '회원 휴회 신청을 승인하거나 거절하세요.' },
   { key: 'checkin', segment: 'checkin', path: '/admin/checkin', label: '입장 확인', description: '회원 QR을 읽고 입장을 확인하세요.' },
+  { key: 'posts', segment: 'posts', path: '/admin/posts', label: '공지사항', description: '공지사항을 작성하고 게시하세요.' },
   { key: 'settings', segment: 'settings', path: '/admin/settings', label: '운영 설정', description: '운영시간과 혼잡도 인원을 설정하세요.' },
 ] as const;
 export type AdminSection = typeof adminSections[number]['key'];

@@ -11,7 +11,7 @@ export function MemberPage({ title, subtitle, children, preview = true }: { titl
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} contentInsetAdjustmentBehavior="never">
       <View style={styles.intro}><Text accessibilityRole="header" style={styles.title}>{title}</Text>{subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}</View>
       {children}
-      {preview && <Text style={styles.example}>소식·알림·휴회 상세는 화면 미리보기예요.</Text>}
+      {preview && <Text style={styles.example}>공지사항·알림·휴회 상세는 화면 미리보기예요.</Text>}
     </ScrollView>
   </View>;
 }

@@ -1,3 +1,4 @@
+// [목적] 현재 만료일에 선택한 기간을 누적하고 처음에는 시작일을 포함해 계산합니다.
 import { Pressable, Text, View } from 'react-native';
 import { membershipExpiry, type MembershipDuration } from '../utils/adminNavigation';
 import { memberStyles as ui } from './memberStyles';

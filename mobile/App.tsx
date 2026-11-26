@@ -1,3 +1,7 @@
+import {NotificationPage} from './src/components/NotificationInboxPanel';
+import { PostPanel } from './src/components/PostPanel';
+import { ScrollView as PostScroll } from 'react-native';
+import { TrainerWorkspaceScreen } from './src/screens/TrainerWorkspaceScreen';
 import { AdminPauseScreen } from './src/screens/AdminPauseScreen';
 import { AdminPtScreen } from './src/screens/AdminPtScreen';
 // [목적] App.tsx 파일: 앱의 시작 화면입니다. 글꼴과 안전 영역을 준비하고, 로그인 확인 결과에 따라 로그인 화면 또는 회원 탭을 보여 줍니다.
@@ -34,7 +38,8 @@ function ApplicationFrame() {
   });
   const window = useWindowDimensions();
   const desktop = Platform.OS === 'web' && window.width >= 600;
-  const admin = useLocation().pathname.startsWith('/admin');
+  const pathname = useLocation().pathname;
+  const admin = pathname.startsWith('/admin') || pathname.startsWith('/trainer');
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
@@ -66,11 +71,15 @@ function AuthenticatedApp({ desktop }: { desktop: boolean }) {
   if (destination === 'nickname') return <AccountSetupScreen />;
   if (destination === 'login') return <LoginScreen />;
   return <Routes>
-    <Route path="/" element={<MemberTabs desktopPreview={desktop} />} />
+    <Route path="/notifications" element={<PostScroll contentContainerStyle={{padding:24}}><NotificationPage /></PostScroll>} />
+    <Route path="/notification-settings" element={<PostScroll contentContainerStyle={{padding:24}}><NotificationPage settings /></PostScroll>} />
+    <Route path="/posts" element={<PostScroll contentContainerStyle={{padding:24}}><PostPanel standalone /></PostScroll>} />
+    <Route path="/" element={destination === 'trainer' ? <Navigate to="/trainer" replace /> : <MemberTabs desktopPreview={desktop} />} />
+    <Route path="/trainer" element={account?.roles.includes('TRAINER') ? <TrainerWorkspaceScreen /> : <Navigate to="/" replace />} />
     <Route path="/entry-qr" element={account?.roles.includes('MEMBER') ? <EntryQrScreen /> : <Navigate to="/" replace />} />
     <Route path="/admin" element={<OperatorGate account={account} fallback={<Navigate to="/" replace />}><AdminLayout /></OperatorGate>}>
       <Route index element={<Navigate to="members" replace />} />
-      {adminSections.map(section => <Route key={section.key} path={section.segment} element={section.key === 'pauses' ? <AdminPauseScreen /> : section.key === 'pt' ? <AdminPtScreen /> : section.key === 'checkin' ? <AdminCheckinScreen /> : section.key === 'settings' ? <AdminFacilitySettingsScreen /> : <AdminMembersScreen key={section.key} section={section.key} />} />)}
+      {adminSections.map(section => <Route key={section.key} path={section.segment} element={section.key === 'posts' ? <PostScroll contentContainerStyle={{padding:24,gap:18}}><PostPanel admin /></PostScroll> : section.key === 'pauses' ? <AdminPauseScreen /> : section.key === 'pt' ? <AdminPtScreen /> : section.key === 'checkin' ? <AdminCheckinScreen /> : section.key === 'settings' ? <AdminFacilitySettingsScreen /> : <AdminMembersScreen key={section.key} section={section.key} />} />)}
       <Route path="*" element={<Navigate to="/admin/members" replace />} />
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />

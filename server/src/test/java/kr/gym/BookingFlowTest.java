@@ -40,6 +40,87 @@ class BookingFlowTest {
     Map<String,Object> create(String slot) { return item(service.create(user,Map.of("slotId",slot),UUID.randomUUID().toString())); }
     int held() { return db.queryForObject("SELECT held_count FROM gym.pt_passes WHERE member_id=?::bigint",Integer.class,member); }
     int balance() { return db.queryForObject("SELECT balance FROM gym.pt_passes WHERE member_id=?::bigint",Integer.class,member); }
+    // [기능] 미래 예정은 알림함과 별도로 저장하고 예약 변경·취소 때 폐기합니다.
+    @Test void reminderJobsArePlannedForBothRecipientsAndReplacedOnMove() {
+        var booking=create(slot1);String id=booking.get("id").toString();
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE booking_id=?::bigint AND status='PENDING'",Integer.class,id)).isEqualTo(4);
+        service.move(user,id,Map.of("version",1,"slotId",slot2),UUID.randomUUID().toString());
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE booking_id=?::bigint AND status='PENDING' AND source_version=2",Integer.class,id)).isEqualTo(4);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE booking_id=?::bigint AND status='CANCELLED'",Integer.class,id)).isEqualTo(4);
+        service.cancel(user,id,Map.of("version",2),UUID.randomUUID().toString());
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE booking_id=?::bigint AND status='PENDING'",Integer.class,id)).isZero();
+    }
+    @Test void facilityExpiryUsesKoreanMorningAndSuppressesContinuouslyRenewedPass() {
+        var today=LocalDate.now(CheckinRules.SEOUL);var expiry=today.plusDays(30);
+        String pass=auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",expiry.toString())).data().get("membershipId").toString();
+        assertThat(db.queryForList("SELECT scheduled_at FROM gym.notification_jobs WHERE membership_id=?::bigint AND status='PENDING' ORDER BY scheduled_at",pass).stream().map(r->BookingService.instant(r.get("scheduled_at"))).toList()).containsExactly(expiry.minusDays(7).atTime(9,0).atZone(CheckinRules.SEOUL).toInstant(),expiry.minusDays(1).atTime(9,0).atZone(CheckinRules.SEOUL).toInstant());
+        String next=auth.registerMembership(operator,user.id(),Map.of("startsOn",expiry.plusDays(1).toString(),"expiresOn",expiry.plusDays(30).toString())).data().get("membershipId").toString();
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE membership_id=?::bigint AND status='PENDING'",Integer.class,pass)).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE membership_id=?::bigint AND status='PENDING'",Integer.class,next)).isEqualTo(2);
+    }
+    @Autowired org.springframework.transaction.support.TransactionTemplate notificationTransactions;
+    ScheduledNotifications notificationsAt(Instant instant,Instant started){return new ScheduledNotifications(db,crypto,notificationTransactions,Clock.fixed(instant,ZoneOffset.UTC),started);}
+    int reminderCount(){return db.queryForObject("SELECT count(*) FROM gym.notifications WHERE type_code='PT_REMINDER' AND recipient_account_id=?::bigint",Integer.class,user.id());}
+    @Test void scheduledPtNotificationsAreNotEarlyAndAreMaterializedOnlyOnceAtBothTimes() {
+        create(slot1);Instant first=date.atTime(11,0).atZone(CheckinRules.SEOUL).toInstant().minus(Duration.ofHours(25)),started=first.minusSeconds(60);
+        assertThat(notificationsAt(first.minusMillis(1),started).run()).isZero();
+        assertThat(notificationsAt(first,started).run()).isEqualTo(2);assertThat(reminderCount()).isEqualTo(1);
+        assertThat(notificationsAt(first.plusSeconds(1),started).run()).isZero();
+        assertThat(notificationsAt(first.plus(Duration.ofHours(24)),started).run()).isEqualTo(2);assertThat(reminderCount()).isEqualTo(2);
+    }
+    @Test void shortNoticeBookingNeverPlansPast25HourReminder() {
+        var start=LocalDateTime.now(CheckinRules.SEOUL).plusHours(23).withMinute(0).withSecond(0).withNano(0);
+        String slot=admin.publish(operator,Map.of("trainerId",trainer,"date",start.toLocalDate().toString(),"time",start.toLocalTime().toString())).data().get("slotId").toString();String id=create(slot).get("id").toString();
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE booking_id=?::bigint AND status='PENDING'",Integer.class,id)).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT min(scheduled_at) FROM gym.notification_jobs WHERE booking_id=?::bigint",java.sql.Timestamp.class,id).toInstant()).isEqualTo(start.atZone(CheckinRules.SEOUL).toInstant().minus(Duration.ofHours(1)));
+    }
+    @Test void changedOrInactiveSourcesAreRecheckedBeforeMaterializing() {
+        String id=create(slot1).get("id").toString();Instant first=date.atTime(11,0).atZone(CheckinRules.SEOUL).toInstant().minus(Duration.ofHours(25));
+        db.update("UPDATE gym.notification_jobs SET source_version=source_version+1 WHERE booking_id=?::bigint",id);
+        assertThat(notificationsAt(first,first.minusSeconds(60)).run()).isZero();assertThat(reminderCount()).isZero();
+        String next=create(slot2).get("id").toString();db.update("UPDATE gym.accounts SET status='SUSPENDED' WHERE id=?::bigint",user.id());
+        assertThat(notificationsAt(first.plus(Duration.ofHours(2)),first.minusSeconds(60)).run()).isEqualTo(1);assertThat(reminderCount()).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications n JOIN gym.notification_jobs j ON j.id=n.job_id WHERE j.booking_id=?::bigint",Integer.class,next)).isEqualTo(1);
+    }
+    @Test void restartAndLongOutageDoNotCatchUpPastReminders() {
+        create(slot1);Instant first=date.atTime(11,0).atZone(CheckinRules.SEOUL).toInstant().minus(Duration.ofHours(25));
+        assertThat(notificationsAt(first.plusSeconds(1),first.plusSeconds(1)).run()).isZero();assertThat(reminderCount()).isZero();
+        assertThat(notificationsAt(first.plusSeconds(91),first.minusSeconds(60)).run()).isZero();assertThat(reminderCount()).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE status='EXPIRED' AND recipient_account_id=?::bigint",Integer.class,user.id())).isEqualTo(1);
+    }
+    @Test void facilityExpiryIsMaterializedAtNineInKoreaAndExtensionReplacesFutureJobs() {
+        var today=LocalDate.now(CheckinRules.SEOUL);var expiry=today.plusDays(30);
+        String pass=auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",expiry.toString())).data().get("membershipId").toString();
+        Instant first=expiry.minusDays(7).atTime(9,0).atZone(CheckinRules.SEOUL).toInstant();
+        assertThat(notificationsAt(first.minusSeconds(1),first.minusSeconds(60)).run()).isZero();assertThat(notificationsAt(first,first.minusSeconds(60)).run()).isEqualTo(1);
+        assertThat(notificationsAt(first.plusSeconds(2),first.minusSeconds(60)).run()).isZero();
+        db.update("UPDATE gym.memberships SET current_expires_on=current_expires_on+1,version=version+1 WHERE id=?::bigint",pass);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE membership_id=?::bigint AND status='PENDING' AND source_version=2",Integer.class,pass)).isEqualTo(2);
+        assertThat(notificationsAt(first.plus(Duration.ofDays(1)),first.minusSeconds(60)).run()).isEqualTo(1);
+        String body=crypto.decrypt(db.queryForObject("SELECT body_ciphertext FROM gym.notifications WHERE type_code='FACILITY_EXPIRY' AND recipient_account_id=?::bigint ORDER BY id DESC LIMIT 1",byte[].class,user.id()));assertThat(body).contains(expiry.plusDays(1).toString());
+    }
+    @Test void cancellingRenewalRestoresOnlyUndeliveredExpiryTargets() {
+        var today=LocalDate.now(CheckinRules.SEOUL);var expiry=today.plusDays(30);
+        String pass=auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",expiry.toString())).data().get("membershipId").toString();
+        Instant first=expiry.minusDays(7).atTime(9,0).atZone(CheckinRules.SEOUL).toInstant();notificationsAt(first,first.minusSeconds(60)).run();
+        String next=auth.registerMembership(operator,user.id(),Map.of("startsOn",expiry.plusDays(1).toString(),"expiresOn",expiry.plusDays(30).toString())).data().get("membershipId").toString();
+        db.update("UPDATE gym.memberships SET status='CANCELLED',version=version+1 WHERE id=?::bigint",next);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE membership_id=?::bigint AND status='MATERIALIZED'",Integer.class,pass)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE membership_id=?::bigint AND status='PENDING'",Integer.class,pass)).isEqualTo(1);
+        assertThat(notificationsAt(first.plusSeconds(1),first.minusSeconds(60)).run()).isZero();
+    }
+    @Test void multipleWorkersCannotCreateTheSameScheduledNotificationTwice() throws Exception {
+        assertThat(db.queryForObject("SELECT current_database()",String.class)).matches("gym_test_[0-9a-f]{32}");
+        String id=create(slot1).get("id").toString();Instant first=date.atTime(11,0).atZone(CheckinRules.SEOUL).toInstant().minus(Duration.ofHours(25));
+        org.springframework.test.context.transaction.TestTransaction.flagForCommit();org.springframework.test.context.transaction.TestTransaction.end();
+        try(var workers=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()){
+            var one=workers.submit(()->notificationsAt(first,first.minusSeconds(60)).run());var two=workers.submit(()->notificationsAt(first,first.minusSeconds(60)).run());
+            assertThat(one.get(10,java.util.concurrent.TimeUnit.SECONDS)+two.get(10,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(2);assertThat(reminderCount()).isEqualTo(1);
+        }finally{
+            String key=UUID.randomUUID().toString();var body=Map.<String,Object>of("version",1);auth.operation("account:"+user.id(),"/me/bookings/"+id+"/cancel",key,body,()->service.cancel(user,id,body,key));
+            org.springframework.test.context.transaction.TestTransaction.start();
+        }
+    }
     @Test void creditsCanBeRegisteredAndToppedUpWithoutDatesOrFacilityMembership() {
         admin.register(operator,Map.of("accountId",user.id(),"trainerId",trainer,"credits",3),UUID.randomUUID().toString());
         assertThat(db.queryForObject("SELECT count(*) FROM gym.pt_passes WHERE member_id=?::bigint AND starts_on IS NULL AND original_expires_on IS NULL AND current_expires_on IS NULL",Integer.class,member)).isEqualTo(2);
@@ -111,6 +192,9 @@ class BookingFlowTest {
         var approved=auth.operation("account:"+operator.id(),"/admin/pauses/"+pause+"/decision",approvalKey,decision,()->auth.decidePause(operator,pause,decision));
         var replay=auth.operation("account:"+operator.id(),"/admin/pauses/"+pause+"/decision",approvalKey,decision,()->auth.decidePause(operator,pause,decision));assertThat(replay.data()).isEqualTo(approved.data());
         assertThat(approved.data()).containsEntry("extendedDays",3).containsEntry("cancelledBookings",2);assertThat(held()).isZero();assertThat(balance()).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs j JOIN gym.pt_bookings b ON b.id=j.booking_id WHERE b.member_id=?::bigint AND j.status='PENDING'",Integer.class,member)).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notification_jobs WHERE membership_id=?::bigint AND status='PENDING'",Integer.class,pass)).isZero();
+        assertThat(db.queryForList("SELECT scheduled_at FROM gym.notification_jobs WHERE membership_id=?::bigint AND status='PENDING' ORDER BY scheduled_at",renewal).stream().map(r->BookingService.instant(r.get("scheduled_at"))).toList()).containsExactly(today.plusDays(56).atTime(9,0).atZone(CheckinRules.SEOUL).toInstant(),today.plusDays(62).atTime(9,0).atZone(CheckinRules.SEOUL).toInstant());
         assertThat(db.queryForObject("SELECT current_expires_on FROM gym.memberships WHERE id=?::bigint",java.sql.Date.class,pass).toLocalDate()).isEqualTo(today.plusDays(33));
         assertThat(db.queryForObject("SELECT starts_on FROM gym.memberships WHERE id=?::bigint",java.sql.Date.class,renewal).toLocalDate()).isEqualTo(today.plusDays(34));
         assertThatThrownBy(()->create(slot1)).isInstanceOfSatisfying(ApiError.class,e->assertThat(e.code).isEqualTo("CLOSED_OR_PAUSED"));
@@ -126,11 +210,69 @@ class BookingFlowTest {
         assertThat(auth.requestPause(user,Map.of("from",first.plusDays(30).toString(),"until",first.plusDays(30).toString())).status()).isEqualTo(200);
         assertThatThrownBy(()->auth.requestPause(user,Map.of("from",today.toString(),"until",today.toString()))).isInstanceOf(ApiError.class);
     }
+    @Test void pauseBatchDisplaysAnnualTotalsAndApprovesMultipleRequestsOnce() {
+        var today=LocalDate.now(CheckinRules.SEOUL);var first=today.plusYears(1).withDayOfYear(1);
+        auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",first.plusDays(90).toString()));
+        String a=auth.requestPause(user,Map.of("from",first.toString(),"until",first.plusDays(9).toString())).data().get("id").toString();
+        String b=auth.requestPause(user,Map.of("from",first.plusDays(19).toString(),"until",first.plusDays(23).toString())).data().get("id").toString();
+        var list=(List<?>)auth.adminPauses(operator).get("requests");var item=(Map<?,?>)list.stream().filter(value->a.equals(((Map<?,?>)value).get("id"))).findFirst().orElseThrow();
+        assertThat(item.get("bulkEligible")).isEqualTo(true);var usage=(Map<?,?>)((List<?>)item.get("annualUsage")).getFirst();assertThat(usage.get("pendingDays")).isEqualTo(15);assertThat(usage.get("totalDays")).isEqualTo(15);assertThat(usage.get("usedDays")).isEqualTo(0);
+        var body=Map.<String,Object>of("targets",List.of(Map.of("id",a,"version",1),Map.of("id",b,"version",1)));String key=UUID.randomUUID().toString();
+        var approved=auth.operation("account:"+operator.id(),"/admin/pauses/approve-batch",key,body,()->auth.approvePauses(operator,body));var replay=auth.operation("account:"+operator.id(),"/admin/pauses/approve-batch",key,body,()->auth.approvePauses(operator,body));
+        assertThat(approved.data()).containsEntry("approvedCount",2).containsEntry("extendedDays",15);assertThat(replay.data()).isEqualTo(approved.data());
+    }
+    @Test void exactlyThirtyDaysRequiresIndividualApproval() {
+        var today=LocalDate.now(CheckinRules.SEOUL);var first=today.plusYears(1).withDayOfYear(1);auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",first.plusDays(60).toString()));
+        String id=auth.requestPause(user,Map.of("from",first.toString(),"until",first.plusDays(29).toString())).data().get("id").toString();
+        assertThatThrownBy(()->auth.approvePauses(operator,Map.of("targets",List.of(Map.of("id",id,"version",1))))).isInstanceOfSatisfying(ApiError.class,e->assertThat(e.code).isEqualTo("PAUSE_BULK_LIMIT"));
+        assertThat(auth.decidePause(operator,id,Map.of("version",1,"decision","APPROVE")).status()).isEqualTo(200);
+    }
+    @Test void failedLaterBatchApprovalRollsBackEarlierApprovalAndExtension() {
+        var today=LocalDate.now(CheckinRules.SEOUL);var expiry=today.plusDays(30);
+        String pass=auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",expiry.toString())).data().get("membershipId").toString();
+        String otherPass=auth.registerMembership(operator,other.id(),Map.of("startsOn",today.toString(),"expiresOn",expiry.toString())).data().get("membershipId").toString();
+        var dates=Map.<String,Object>of("from",date.toString(),"until",date.toString());String a=auth.requestPause(user,dates).data().get("id").toString(),b=auth.requestPause(other,dates).data().get("id").toString();
+        db.update("UPDATE gym.memberships SET status='CANCELLED' WHERE id=?::bigint",otherPass);
+        var body=Map.<String,Object>of("targets",List.of(Map.of("id",a,"version",1),Map.of("id",b,"version",1)));String key=UUID.randomUUID().toString();
+        var reply=auth.operation("account:"+operator.id(),"/admin/pauses/approve-batch",key,body,()->auth.approvePauses(operator,body));assertThat(reply.status()).isEqualTo(422);
+        assertThat(db.queryForObject("SELECT status FROM gym.pause_requests WHERE id=?::bigint",String.class,a)).isEqualTo("REQUESTED");assertThat(db.queryForObject("SELECT current_expires_on FROM gym.memberships WHERE id=?::bigint",java.sql.Date.class,pass).toLocalDate()).isEqualTo(expiry);
+    }
+    String pastLesson() {
+        String original=create(slot1).get("id").toString();Instant start=Instant.now().atZone(CheckinRules.SEOUL).withMinute(0).withSecond(0).withNano(0).minusHours(2).toInstant(),end=start.plusSeconds(3600);
+        Long slot=db.queryForObject("INSERT INTO gym.trainer_slots(trainer_id,starts_at,ends_at,status,created_by) VALUES(?::bigint,?,?,'PUBLISHED',?::bigint) RETURNING id",Long.class,trainer,BookingService.ts(start),BookingService.ts(end),operator.id());
+        return db.queryForObject("INSERT INTO gym.pt_bookings(member_id,trainer_id,assignment_id,slot_id,pt_pass_id,starts_at,ends_at,status,charge_due_at,policy_version_id) SELECT member_id,trainer_id,assignment_id,?,pt_pass_id,?,?,'ENDED',?,policy_version_id FROM gym.pt_bookings WHERE id=?::bigint RETURNING id",Long.class,slot,BookingService.ts(start),BookingService.ts(end),BookingService.ts(end),original).toString();
+    }
+    @Test void trainerOwnJournalSurvivesReassignmentAndOtherTrainerCannotEditIt() {
+        String booking=pastLesson(),account=db.queryForObject("SELECT account_id FROM gym.trainers WHERE id=?::bigint",Long.class,trainer).toString();var writer=new AuthService.Actor(account,"1",List.of("TRAINER"));
+        var journal=auth.saveTrainerJournal(writer,booking,Map.of("body","TEST 스쿼트 수업 기록","attended",true,"version",0));assertThat(journal.data()).containsEntry("version",1);
+        String secondAccount=account("TEST 새 트레이너"),secondTrainer=admin.trainer(operator,Map.of("accountId",secondAccount)).data().get("trainerId").toString();var another=new AuthService.Actor(secondAccount,"1",List.of("TRAINER"));
+        String previous=admin.assignment(operator,user.id()).get("assignmentId").toString();admin.assign(operator,Map.of("accountId",user.id(),"trainerId",secondTrainer,"expectedAssignmentId",previous));
+        assertThat(admin.assignment(operator,user.id())).containsEntry("trainerId",secondTrainer);
+        assertThat(db.queryForObject("SELECT trainer_id FROM gym.pt_bookings WHERE id=?::bigint",Long.class,booking)).isEqualTo(Long.valueOf(trainer));
+        assertThat((List<?>)auth.trainerLessons(another).get("lessons")).isEmpty();
+        assertThatThrownBy(()->auth.saveTrainerJournal(another,booking,Map.of("body","다른 수업","attended",true,"version",1))).isInstanceOfSatisfying(ApiError.class,e->assertThat(e.code).isEqualTo("LESSON_NOT_FOUND"));
+        auth.saveTrainerJournal(writer,booking,Map.of("body","TEST 수정된 수업 기록","attended",true,"version",1));
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.pt_journal_revisions WHERE journal_id=?::bigint",Integer.class,journal.data().get("journalId"))).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications WHERE recipient_account_id=?::bigint AND type_code='JOURNAL'",Integer.class,user.id())).isEqualTo(1);
+        var bookings=(List<?>)service.summary(user,YearMonth.from(date).toString()).get("bookings");var own=(Map<?,?>)bookings.stream().filter(value->booking.equals(((Map<?,?>)value).get("id"))).findFirst().orElseThrow();assertThat(own.get("journal")).isEqualTo("TEST 수정된 수업 기록");
+        assertThatThrownBy(()->auth.saveTrainerJournal(writer,booking,Map.of("body","오래된 수정","attended",true,"version",1))).isInstanceOf(ApiError.class);
+        assertThatThrownBy(()->admin.assign(operator,Map.of("accountId",user.id(),"trainerId",trainer,"expectedAssignmentId",previous))).isInstanceOf(ApiError.class);
+    }
+    @Test void journalRejectsFutureCancelledAndNonTrainerWrites() {
+        String future=create(slot1).get("id").toString(),account=db.queryForObject("SELECT account_id FROM gym.trainers WHERE id=?::bigint",Long.class,trainer).toString();var writer=new AuthService.Actor(account,"1",List.of("TRAINER"));
+        var body=Map.<String,Object>of("body","TEST 수업 일지","attended",true,"version",0);
+        assertThatThrownBy(()->auth.saveTrainerJournal(writer,future,body)).isInstanceOfSatisfying(ApiError.class,e->assertThat(e.code).isEqualTo("LESSON_NOT_COMPLETED"));
+        assertThatThrownBy(()->auth.saveTrainerJournal(user,future,body)).isInstanceOf(ApiError.class);assertThatThrownBy(()->auth.saveTrainerJournal(operator,future,body)).isInstanceOf(ApiError.class);
+        service.cancel(user,future,Map.of("version",1),UUID.randomUUID().toString());assertThatThrownBy(()->auth.saveTrainerJournal(writer,future,body)).isInstanceOf(ApiError.class);
+    }
     @Test void createHoldsAndIdempotentReplayDoesNotHoldAgain() {
         String key=UUID.randomUUID().toString();var body=Map.<String,Object>of("slotId",slot1);
         var first=auth.operation("account:"+user.id(),"/me/bookings",key,body,()->service.create(user,body,key));
         var again=auth.operation("account:"+user.id(),"/me/bookings",key,body,()->service.create(user,body,key));
         assertThat(first.data()).isEqualTo(again.data());assertThat(held()).isEqualTo(1);assertThat(balance()).isEqualTo(2);
+        // [기능] 응답 재확인에도 회원과 수업 트레이너에게 각각 한 건만 생깁니다.
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications WHERE type_code='PT_BOOKED' AND recipient_account_id IN (?::bigint,(SELECT account_id FROM gym.trainers WHERE id=?::bigint))",Integer.class,user.id(),trainer)).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications WHERE type_code='PT_BOOKED' AND recipient_account_id=?::bigint",Integer.class,other.id())).isZero();
     }
     @Test void consecutiveBookingsAndFailedChangeKeepOriginalAndHold() {
         var first=create(slot1);create(slot2);assertThat(held()).isEqualTo(2);

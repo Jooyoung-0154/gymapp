@@ -1,6 +1,7 @@
 // [목적] 회원의 일회용 입장 QR을 표시합니다. 30초마다 갱신하고 앱이 배경으로 가거나 통신 상태를 확인하지 못하면 QR을 숨깁니다.
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useForeground } from '../hooks/useForeground';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigate } from '../navigation/router';
 import { authApi } from '../api/client';
@@ -13,7 +14,7 @@ export function EntryQrScreen() {
   const insets = useSafeAreaInsets();
   const navigate = useNavigate();
   const { expireSession } = useAuth();
-  const [enabled, setEnabled] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
+  const enabled = useForeground();
   const [revision, setRevision] = useState(0);
   const [qr, setQr] = useState<EntryQr | null>(null);
   const [busy, setBusy] = useState(true);
@@ -23,10 +24,6 @@ export function EntryQrScreen() {
   const [showCode, setShowCode] = useState(false);
   const [deadline, setDeadline] = useState(0);
   const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const listener = AppState.addEventListener('change', state => setEnabled(state === 'active'));
-    return () => listener.remove();
-  }, []);
   useEffect(() => {
     let alive = true; setQr(null); setShowCode(false);
     if (!enabled) return () => { alive = false; };
@@ -72,7 +69,7 @@ export function EntryQrScreen() {
   return <View style={[styles.page, { paddingTop: insets.top }]}>
     <View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="홈으로 돌아가기" onPress={() => navigate('/')} style={styles.back}><Text style={styles.backText}>‹ 홈</Text></Pressable><Text accessibilityRole="header" style={styles.title}>입장 QR</Text><View style={styles.spacer} /></View>
     <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.description}>입구의 QR 리더기에 아래 코드를 보여 주세요.</Text>
+      <Text style={styles.description}>입구 스캐너 또는 운영자 카메라에 아래 QR을 보여 주세요.</Text>
       <View style={styles.qrCard}>
         {busy ? <ActivityIndicator color={colors.primary} accessibilityLabel="입장 QR 발급 중" /> : used ? <><Text style={styles.success}>입장이 확인됐어요</Text><Text style={styles.description}>출석 기록에 반영되었습니다.</Text></> : visible ? <EntryQrImage token={qr!.token} /> : <Text style={styles.description}>{!enabled ? '앱으로 돌아오면 새 QR을 발급합니다.' : error || statusError || 'QR을 새로 발급해 주세요.'}</Text>}
       </View>

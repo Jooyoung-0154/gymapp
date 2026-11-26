@@ -25,7 +25,23 @@
     "plugins": [
       "expo-image",
       "expo-font",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "회원의 입장 QR을 읽어 출석을 인증하기 위해 카메라를 사용합니다.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "관리자 게시물에 첨부할 사진을 선택하기 위해 사진 보관함을 사용합니다.",
+          "cameraPermission": "회원의 입장 QR을 읽어 출석을 인증하기 위해 카메라를 사용합니다.",
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

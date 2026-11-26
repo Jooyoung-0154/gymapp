@@ -18,7 +18,7 @@ class AppPageControllerTest {
     @Autowired MockMvc mvc;
     @MockitoBean AuthService service;
     @Test void administratorRoutesServeTheCommonFrontend() throws Exception {
-        for(String path:new String[]{"/entry-qr","/admin","/admin/","/admin/members","/admin/approvals","/admin/memberships","/admin/memberships/","/admin/checkin","/admin/settings"}) {
+        for(String path:new String[]{"/trainer","/trainer/","/admin/pt","/admin/pauses","/entry-qr","/admin","/admin/","/admin/members","/admin/approvals","/admin/memberships","/admin/memberships/","/admin/checkin","/admin/settings"}) {
             var response=mvc.perform(get(path)).andReturn().getResponse();
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(response.getForwardedUrl()).isEqualTo("/index.html");

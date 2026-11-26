@@ -11,7 +11,7 @@ import { colors, fonts } from '../theme/warmWellness';
 export function AdminLayout() { return <AdminProvider><AdminShell /></AdminProvider>; }
 function AdminShell() {
   const { account, logout } = useAuth();
-  const { members, busy, error, notice } = useAdmin();
+  const { members, busy, error, notice, pendingPauseCount } = useAdmin();
   const location = useLocation();
   const navigate = useNavigate();
   const insets = useSafeAreaInsets();
@@ -33,6 +33,7 @@ function AdminShell() {
         <Text style={styles.caption}>{account?.name || '운영자'}님, 필요한 업무를 선택하세요.</Text>
       </View>
       <View style={styles.actions}>
+        {account?.roles.includes('TRAINER') && <Pressable accessibilityRole="link" onPress={()=>navigate('/trainer')} style={styles.appLink}><Text style={styles.appLinkText}>내 PT 수업 일지</Text></Pressable>}
         <Pressable accessibilityRole="link" disabled={busy || loggingOut} onPress={() => navigate('/')} style={({ pressed }) => [styles.appLink, pressed && styles.pressed]}><Text style={styles.appLinkText}>회원앱으로</Text></Pressable>
         <Pressable accessibilityRole="button" disabled={busy || loggingOut} onPress={() => void signOut()} style={({ pressed }) => [styles.logout, pressed && styles.pressed]}><Text style={styles.caption}>{loggingOut ? '로그아웃 중…' : '로그아웃'}</Text></Pressable>
       </View>
@@ -43,6 +44,7 @@ function AdminShell() {
         return <Pressable key={section.key} accessibilityRole="link" accessibilityState={{ selected, disabled: busy }} disabled={busy} onPress={() => navigate(section.path)} style={({ pressed }) => [styles.navItem, selected && styles.navSelected, pressed && styles.pressed]}>
           <Text style={[styles.navLabel, selected && styles.navSelectedLabel]}>{section.label}</Text>
           {section.key === 'approvals' && <Text style={[styles.count, selected && styles.selectedCount]}>{pendingCount}</Text>}
+          {section.key === 'pauses' && <Text accessibilityLabel={`휴회 승인 대기 ${pendingPauseCount??'조회 중'}`} style={[styles.count, selected && styles.selectedCount]}>{pendingPauseCount??'…'}</Text>}
         </Pressable>;
       })}
     </ScrollView>

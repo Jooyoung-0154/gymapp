@@ -1,3 +1,4 @@
+// [목적] 웹 안내창을 화면 최상단에 표시해 카드에 가려지지 않게 합니다.
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
@@ -24,7 +25,7 @@ export function InfoTip({text}: {text: string}) {
   const below=point.y+point.height+6;
   const top=Math.max(12,below+tipHeight<=height-12?below:point.y-tipHeight-6);
   return <View ref={anchor}>
-    <Pressable accessibilityRole="button" accessibilityLabel={`안내: ${text}`} accessibilityState={{expanded:open}} onHoverIn={show} onHoverOut={()=>setOpen(false)} onFocus={show} onBlur={()=>setOpen(false)} onPress={()=>open?setOpen(false):show()} style={{width:12,height:12,borderRadius:6,backgroundColor:'#2463B5',alignItems:'center',justifyContent:'center'}}><Text style={{color:'#FFFFFF',fontFamily:fonts.bold,fontSize:10,lineHeight:12,fontStyle:'italic'}}>i</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={`안내: ${text}`} accessibilityState={{expanded:open}} onHoverIn={show} onHoverOut={()=>setOpen(false)} onFocus={show} onBlur={()=>setOpen(false)} onPress={()=>open?setOpen(false):show()} style={{width:12,height:12,borderRadius:6,backgroundColor:'#2463B5',alignItems:'center',justifyContent:'center'}}><Text style={{color:'#FFFFFF',fontFamily:fonts.bold,fontSize:10,lineHeight:12}}>𝑖</Text></Pressable>
     {open&&typeof document!=='undefined'&&createPortal(<div ref={tooltip} role="tooltip" style={{position:'fixed',top,left,width:tipWidth,boxSizing:'border-box',padding:12,borderRadius:10,border:'1px solid #91ADD0',backgroundColor:'#EDF4FF',zIndex:2147483647,pointerEvents:'none',color:colors.ink,fontFamily:fonts.regular,fontSize:12,lineHeight:'20px',boxShadow:'0 4px 16px rgba(62,48,42,0.16)'}}>{text}</div>,document.body)}
   </View>;
 }

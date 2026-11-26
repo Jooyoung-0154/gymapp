@@ -1,11 +1,12 @@
 import { loadMemberPages } from '../utils/memberPages';
 // [목적] 관리자 기능별 페이지가 회원 목록과 작업 결과를 공유합니다. 운영자 경로 내부에서만 사용합니다.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { authApi } from '../api/client';
-import { ApiError, makeCommandKey, type MemberSummary } from '../api/authApi';
+import { ApiError, makeCommandKey, type MemberSummary, type PauseRequest } from '../api/authApi';
 import { useAuth } from './AuthContext';
 
 type AdminData = {
+  pendingPauseCount: number | null; updatePauseCount: (requests: PauseRequest[]) => void;
   members: MemberSummary[]; busy: boolean; loading: boolean; error: string; notice: string;
   refresh: () => Promise<void>; approve: (member: MemberSummary) => Promise<boolean>;
   reject: (member: MemberSummary) => Promise<boolean>;
@@ -23,6 +24,19 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const pending = useRef(false);
   const deletionKeys=useRef(new Map<string,string>());
   const mounted = useRef(true);
+  const [pendingPauseCount,setPendingPauseCount]=useState<number|null>(null);
+  const pauseGeneration=useRef(0);
+  const updatePauseCount=useCallback((requests: PauseRequest[])=>{pauseGeneration.current++;if(mounted.current)setPendingPauseCount(requests.filter(item=>item.status==='REQUESTED').length);},[]);
+  useEffect(()=>{
+    let active=true;
+    async function refreshCount(){
+      const generation=++pauseGeneration.current;
+      try{const result=await authApi.adminPauses();if(active&&mounted.current&&generation===pauseGeneration.current)setPendingPauseCount(result.requests.filter(item=>item.status==='REQUESTED').length);}
+      catch(e){if(active&&e instanceof ApiError&&e.status===401)expireSession();}
+    }
+    void refreshCount();const timer=setInterval(()=>void refreshCount(),60000);
+    return()=>{active=false;pauseGeneration.current++;clearInterval(timer);};
+  },[expireSession]);
   async function run(action: () => Promise<void>): Promise<boolean> {
     if (pending.current) return false;
     pending.current = true; setBusy(true); setError(''); setNotice('');
@@ -70,7 +84,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       if (mounted.current) setNotice(`${member.name || member.phone}님의 시설 이용권을 등록했습니다. 회원 홈과 마이페이지에 반영됩니다.`);
     });
   }
-  return <AdminContext.Provider value={{ members, busy, loading, error, notice, refresh, approve: member => decideRegistration(member, true), reject: member => decideRegistration(member, false), registerMembership, deleteMembers }}>{children}</AdminContext.Provider>;
+  return <AdminContext.Provider value={{ pendingPauseCount, updatePauseCount, members, busy, loading, error, notice, refresh, approve: member => decideRegistration(member, true), reject: member => decideRegistration(member, false), registerMembership, deleteMembers }}>{children}</AdminContext.Provider>;
 }
 export function useAdmin() {
   const context = useContext(AdminContext);

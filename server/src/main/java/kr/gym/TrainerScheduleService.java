@@ -1,3 +1,4 @@
+// [목적] 주간 시간표와 날짜별 예외로 예약 가능한 30분·60분 수업을 생성합니다.
 package kr.gym;
 
 import java.time.*;
@@ -12,7 +13,9 @@ class TrainerScheduleService {
     private final JdbcTemplate db; private final FacilityService facility;
     TrainerScheduleService(JdbcTemplate db,FacilityService facility) {this.db=db;this.facility=facility;}
     private static final ObjectMapper JSON=new ObjectMapper();
+    // [정의] 시간은 자정부터 지난 분이며 end는 포함하지 않습니다. 24:00은 1440입니다.
     record Break(int start,int end) {}
+    // [정의] weekday는 월요일 1~일요일 7, duration은 한 수업의 30분·60분 단위입니다.
     record Day(int weekday,boolean off,int start,int end,int duration,List<Break> breaks) {
         Day(int weekday,boolean off,int start,int end,int duration,Integer bs,Integer be) {this(weekday,off,start,end,duration,bs==null?List.of():List.of(new Break(bs,be)));}
     }
@@ -33,6 +36,7 @@ class TrainerScheduleService {
     private void trainer(String id,boolean lock) {
         if(db.queryForList("SELECT t.id FROM gym.trainers t JOIN gym.accounts a ON a.id=t.account_id WHERE t.id=?::bigint AND t.status='ACTIVE' AND a.status='ACTIVE'"+(lock?" FOR UPDATE OF t":""),AuthService.id(id)).isEmpty())throw ApiError.invalid("활성 트레이너를 선택해 주세요.");
     }
+    // [기능] 저장된 요일 설정을 읽고 미설정 요일에는 저장 전 기본 입력안을 반환합니다.
     Map<String,Object> settings(AuthService.Actor actor,String id) {
         operator(actor);trainer(id,false);
         var rows=db.queryForList("SELECT * FROM gym.trainer_weekly_schedule WHERE trainer_id=?::bigint ORDER BY weekday",id);
@@ -50,6 +54,7 @@ class TrainerScheduleService {
         int count=generate(id,actor.id(),days,Instant.now());
         return AuthService.Reply.ok(Map.of("published",count));
     }
+    // [기능] 7개 요일의 중복과 누락, 수업 단위를 검사합니다.
     static List<Day> parse(Map<String,Object> body) {
         if(!(body.get("days") instanceof List<?> input)||input.size()!=7)throw ApiError.invalid("월요일부터 일요일까지 설정해 주세요.");
         var days=new ArrayList<Day>();var seen=new HashSet<Integer>();
@@ -61,6 +66,7 @@ class TrainerScheduleService {
         }
         return days;
     }
+    // [기능] break time을 정렬하고 근무 범위와 시간 겹침을 검사합니다.
     private static Day parseDay(Map<?,?> row,int weekday) {
         int duration=integer(row.get("durationMinutes"));
         if((duration!=30&&duration!=60)||!(row.get("off") instanceof Boolean))throw ApiError.invalid("수업 단위와 휴무 여부를 확인해 주세요.");
@@ -98,6 +104,7 @@ class TrainerScheduleService {
         var rows=db.queryForList("SELECT * FROM gym.trainer_date_schedule WHERE trainer_id=?::bigint AND schedule_date>=?::date AND schedule_date<?::date ORDER BY schedule_date",id,selected.atDay(1).toString(),selected.plusMonths(1).atDay(1).toString());
         return Map.of("overrides",rows.stream().map(row->{var date=LocalDate.parse(row.get("schedule_date").toString());return Map.of("date",date.toString(),"day",view(fromRow(row,date.getDayOfWeek().getValue())));}).toList());
     }
+    // [기능] 특정 날짜의 예외를 저장하거나 삭제하고 공개 시간대를 다시 계산합니다.
     AuthService.Reply saveDate(AuthService.Actor actor,Map<String,Object> body) {
         operator(actor);String id=AuthService.id(AuthService.text(body,"trainerId",19));var date=date(AuthService.text(body,"date",10));trainer(id,true);
         var weekly=db.queryForList("SELECT * FROM gym.trainer_weekly_schedule WHERE trainer_id=?::bigint ORDER BY weekday",id);
@@ -118,6 +125,7 @@ class TrainerScheduleService {
         if(result==1440&&!end)throw ApiError.invalid("시작 시간은 24:00보다 빨라야 해요.");return result;
     }
     private static String time(int minute) {return String.format("%02d:%02d",minute/60,minute%60);}
+    // [기능] break time과 겹치는 수업을 건너뛰고 휴게 종료부터 다시 시간대를 만듭니다.
     static List<int[]> intervals(Day day) {
         var result=new ArrayList<int[]>();if(day.off())return result;
         int cursor=day.start();
@@ -128,6 +136,7 @@ class TrainerScheduleService {
         }
         return result;
     }
+    // [기능] 예약 순간에 날짜 예외와 주간 설정을 재검사해 오래된 화면의 예약도 막습니다.
     boolean allows(String trainer,Instant start,Instant end) {
         var local=start.atZone(CheckinRules.SEOUL);
         var rows=db.queryForList("SELECT * FROM gym.trainer_date_schedule WHERE trainer_id=?::bigint AND schedule_date=?::date",trainer,local.toLocalDate().toString());
@@ -137,6 +146,7 @@ class TrainerScheduleService {
         int minute=local.getHour()*60+local.getMinute();
         return intervals(day).stream().anyMatch(range->range[0]==minute&&Duration.between(start,end).toMinutes()==range[1]-range[0]);
     }
+    // [기능] 예약 원본은 보존한 채 미래 슬롯의 공개 상태만 현재 시간표에 맞춥니다.
     private int generate(String id,String actor,List<Day> days,Instant now) {
         LocalDate today=now.atZone(CheckinRules.SEOUL).toLocalDate(),until=YearMonth.from(today).plusMonths(2).atDay(1);
         db.update("UPDATE gym.trainer_slots s SET status='WITHDRAWN' WHERE trainer_id=?::bigint AND starts_at>? AND starts_at<?",id,BookingService.ts(now),BookingService.ts(until.atStartOfDay(CheckinRules.SEOUL).toInstant()));
@@ -157,6 +167,7 @@ class TrainerScheduleService {
         }
         return published;
     }
+    // [기능] 활성 트레이너의 저장된 시간표로 현재 달과 다음 달의 공개 시간을 갱신합니다.
     @Transactional public void refreshAll() {
         for(var row:db.queryForList("SELECT DISTINCT trainer_id FROM gym.trainer_weekly_schedule ORDER BY trainer_id")) {
             String id=row.get("trainer_id").toString();

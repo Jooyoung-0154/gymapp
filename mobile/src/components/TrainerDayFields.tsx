@@ -1,3 +1,4 @@
+// [목적] 수업 시간·단위·여러 break time을 함께 편집하는 공통 입력 화면입니다.
 import { Pressable, Text, TextInput, View } from 'react-native';
 import type { TrainerScheduleDay } from '../api/authApi';
 import { memberStyles as ui } from './memberStyles';

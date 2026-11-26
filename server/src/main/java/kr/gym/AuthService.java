@@ -189,10 +189,13 @@ public class AuthService {
         audit(actor,"MEMBERSHIP",membershipId.toString(),"REGISTER","MEMBERSHIP_REGISTERED");
         return new Reply(201,Map.of("membershipId",membershipId.toString()),null);
     }
+    Map<String,Object> trainerLessons(Actor actor){return new TrainerJournalService(db,crypto).lessons(actor);}
+    Reply saveTrainerJournal(Actor actor,String id,Map<String,Object> body){return new TrainerJournalService(db,crypto).save(actor,id,body);}
     Map<String,Object> pauses(Actor actor){return new PauseService(db,crypto).summary(actor);}
     Map<String,Object> adminPauses(Actor actor){return new PauseService(db,crypto).admin(actor);}
     Reply requestPause(Actor actor,Map<String,Object> body){return new PauseService(db,crypto).request(actor,body);}
     Reply cancelPause(Actor actor,String id,Map<String,Object> body){return new PauseService(db,crypto).cancel(actor,id,body);}
+    Reply approvePauses(Actor actor,Map<String,Object> body){return new PauseService(db,crypto).approveBatch(actor,body);}
     Reply decidePause(Actor actor,String id,Map<String,Object> body){return new PauseService(db,crypto).decide(actor,id,body);}
     public Reply members(Actor actor) { return members(actor, ""); }
     public Reply members(Actor actor,String before) {

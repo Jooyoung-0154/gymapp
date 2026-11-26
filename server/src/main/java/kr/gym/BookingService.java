@@ -1,3 +1,4 @@
+// [목적] 예약·변경·취소와 종료 후 횟수 차감을 회원 잠금 안에서 처리합니다.
 package kr.gym;
 
 import java.sql.Timestamp;
@@ -28,6 +29,7 @@ class BookingService {
     private List<Map<String,Object>> passes(String member) {
         return db.queryForList("SELECT * FROM gym.pt_passes WHERE member_id=?::bigint AND status='REGISTERED' ORDER BY id FOR UPDATE",member);
     }
+    // [기능] 종료 수업 정산 후 서버 기준 잔여·현재 예약 횟수와 공개 시간대를 조회합니다.
     @Transactional public Map<String,Object> summary(AuthService.Actor actor,String month) {
         String member=member(actor);settle(member);
         YearMonth selected=parseMonth(month);
@@ -73,6 +75,7 @@ class BookingService {
     /** 변경 명령은 AuthService.operation 트랜잭션 안에서만 호출한다. 모든 실패 검증은 기록 변경 전 수행한다. */
     AuthService.Reply create(AuthService.Actor actor,Map<String,Object> body,String key) { return reserve(actor,null,body,key); }
     AuthService.Reply move(AuthService.Actor actor,String id,Map<String,Object> body,String key) { return reserve(actor,id,body,key); }
+    // [기능] 회원·이용권 잠금 후 시간표와 중복 예약을 재검사하고 PT 횟수를 확보합니다.
     private AuthService.Reply reserve(AuthService.Actor actor,String id,Map<String,Object> body,String key) {
         String member=member(actor);settle(member);var passRows=passes(member);
         var old=id==null?null:owned(member,id);
@@ -103,8 +106,10 @@ class BookingService {
             db.update("UPDATE gym.pt_bookings SET trainer_id=?,assignment_id=?,slot_id=?,starts_at=?,ends_at=?,charge_due_at=?,version=version+1 WHERE id=?::bigint",slot.get("trainer_id"),assignment.get("id"),slot.get("id"),ts(start),ts(end),ts(end),id);
         }
         event(bookingId,old==null?"CREATED":"MOVED",actor.id(),key,slotId);
+        new NotificationService(db,crypto).booking(bookingId,old==null?"PT_BOOKED":"PT_CHANGED","booking:"+bookingId+":"+key,notificationTime(start)+" PT 예약이 "+(old==null?"확정":"변경")+"됐어요.");
         return AuthService.Reply.ok(Map.of("booking",booking(owned(member,bookingId))));
     }
+    // [기능] 24시간 기준으로 취소를 판정하며 일찍 취소하면 확보분을 즉시 반환합니다.
     AuthService.Reply cancel(AuthService.Actor actor,String id,Map<String,Object> body,String key) {
         String member=member(actor);settle(member);passes(member);var old=owned(member,id);version(old,body);
         if(!"CONFIRMED".equals(old.get("status")) || !instant(old.get("starts_at")).isAfter(now()))throw new ApiError(409,"CANNOT_CANCEL","시작 전 예정된 예약만 취소할 수 있어요.");
@@ -115,6 +120,7 @@ class BookingService {
             db.update("UPDATE gym.pt_passes SET held_count=held_count-1,version=version+1 WHERE id=?",old.get("pt_pass_id"));
         }
         event(id,onTime?"CANCELLED_ON_TIME":"CANCELLED_LATE",actor.id(),key,old.get("slot_id").toString());
+        new NotificationService(db,crypto).booking(id,"PT_CANCELLED","cancel:"+id+":"+key,notificationTime(instant(old.get("starts_at")))+" PT 예약이 취소됐어요.");
         return AuthService.Reply.ok(Map.of("booking",booking(owned(member,id))));
     }
     private Map<String,Object> owned(String member,String id) {
@@ -132,6 +138,7 @@ class BookingService {
     private void event(String id,String type,String actor,String key,String slotId) {
         db.update("INSERT INTO gym.pt_booking_events(booking_id,event_type,actor_account_id,operation_key,after_values) VALUES(?::bigint,?,?::bigint,?,jsonb_build_object('slotId',?::text))",id,type,actor,"pt:"+id+":"+type+":"+key,slotId);
     }
+    // [기능] 종료된 수업의 확보분을 실제 횟수 차감으로 전환하고 처리 원장을 남깁니다.
     @Transactional public void settle(String member) {
         db.queryForList("SELECT id FROM gym.members WHERE id=?::bigint FOR UPDATE",member);passes(member);
         var due=db.queryForList("SELECT b.* FROM gym.pt_bookings b JOIN gym.pt_holds h ON h.booking_id=b.id WHERE b.member_id=?::bigint AND h.status='HELD' AND b.charge_due_at<=? ORDER BY b.charge_due_at,b.id FOR UPDATE OF b,h",member,ts(now()));
@@ -151,5 +158,7 @@ class BookingService {
     static Instant instant(Object value) { return ((Timestamp)value).toInstant(); }
     static Timestamp ts(Instant value) { return Timestamp.from(value); }
     static LocalDate date(Object value) { return ((java.sql.Date)value).toLocalDate(); }
+    // [기능] 알림의 수업 시간은 한국 시간의 읽기 쉬운 날짜·시각으로 표시합니다.
+    static String notificationTime(Instant value) { return local(value).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")); }
     static ZonedDateTime local(Instant value) { return value.atZone(CheckinRules.SEOUL); }
 }

@@ -25,7 +25,8 @@ $repo=(Join-Path $projectRoot '.validation\m2')
 $pom=Join-Path $projectRoot 'server\pom.xml'
 # [처리 흐름] $Test·$Build에 따른 실행 모드 분기: 테스트·패키징·서버 실행 중 요청한 모드를 선택합니다. 이 스크립트 자체가 포트를 변경하지는 않습니다.
 if($Test){
-    & $maven -f $pom "-Dmaven.repo.local=$repo" "-Dspring.config.additional-location=file:$config" test
+    # [처리 흐름] 동시 요청 테스트의 커밋이 개발 DB에 남지 않도록 폐기용 DB에서 검증합니다.
+    & (Join-Path $PSScriptRoot 'test-server.ps1')
 } elseif($Build){
     # 공통 React 프런트엔드를 서버 JAR에 함께 포함합니다.
     & npm.cmd --prefix (Join-Path $projectRoot 'mobile') run export:web

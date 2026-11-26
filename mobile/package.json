@@ -6,10 +6,13 @@
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/noto-sans-kr": "^0.4.4",
     "expo": "^58.0.22",
+    "expo-camera": "~58.0.14",
     "expo-dev-client": "~58.0.18",
     "expo-font": "~58.0.11",
     "expo-image": "~58.0.18",
+    "expo-image-picker": "~58.0.10",
     "expo-status-bar": "~58.0.4",
+    "jsqr": "^1.4.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -33,7 +36,7 @@
     "preview:web": "node scripts/preview-web.cjs",
     "test:auth": "node --experimental-strip-types --test scripts/auth-api.test.mjs",
     "test:admin": "node --experimental-strip-types --test scripts/admin-navigation.test.mjs",
-    "test:qr": "node --experimental-strip-types --test scripts/entry-qr.test.mjs"
+    "test:qr": "node --experimental-strip-types --test scripts/entry-qr.test.mjs scripts/qr-checkin-session.test.mjs"
   },
   "private": true
 }

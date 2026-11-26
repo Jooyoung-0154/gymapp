@@ -4,6 +4,7 @@
   <groupId>kr.gym</groupId><artifactId>gym-server</artifactId><version>0.1.0</version>
   <properties><java.version>25</java.version><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties>
   <dependencies>
+    <dependency><groupId>com.twelvemonkeys.imageio</groupId><artifactId>imageio-webp</artifactId><version>3.15.0</version></dependency>
 
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -14,7 +15,7 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jackson</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security</artifactId></dependency>
-    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
+    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-security-test</artifactId><scope>test</scope></dependency>
   </dependencies>
@@ -27,6 +28,13 @@
       <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
       <configuration>
         <argLine>-javaagent:"${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar"</argLine>
+        <!-- [처리 흐름] 테스트 중 자동 집계와 초기 계정 생성을 막고 실제 application.properties는 그대로 읽습니다. -->
+        <systemPropertyVariables>
+          <gym.bootstrap>false</gym.bootstrap>
+          <gym.pt.scheduling-enabled>false</gym.pt.scheduling-enabled>
+          <gym.streak.scheduling-enabled>false</gym.streak.scheduling-enabled>
+          <gym.notifications.scheduling-enabled>false</gym.notifications.scheduling-enabled>
+        </systemPropertyVariables>
       </configuration>
     </plugin><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId>
       <!-- [목적] 일반 JAR을 이름 변경하지 않고 별도의 실행 JAR을 생성합니다. -->

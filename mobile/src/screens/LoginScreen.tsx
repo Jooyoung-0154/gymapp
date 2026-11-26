@@ -28,7 +28,7 @@ export function LoginScreen() {
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>{registering ? '회원 가입 · 승인 요청' : '로그인'}</Text>
-      <Text style={styles.caption}>회원과 운영자가 함께 사용하는 로그인 화면입니다.</Text>
+      <Text style={styles.caption}>회원·트레이너·운영자가 함께 사용하는 로그인 화면입니다.</Text>
       <View style={styles.form}>
         <Text style={styles.label}>휴대전화번호</Text>
         <TextInput accessibilityLabel="휴대전화번호" style={styles.input} value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" maxLength={40} editable={!busy} placeholder="01012345678" />

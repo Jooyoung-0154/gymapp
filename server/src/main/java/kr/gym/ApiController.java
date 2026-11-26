@@ -26,11 +26,14 @@ class ApiController {
     private final CheckinService checkin;
     private final FacilityService facility;
     ApiController(BookingService bookings,PtAdminService ptAdmin,StreakService streak,AuthService service,AttendanceService attendance,CheckinService checkin,FacilityService facility,ObjectMapper json,@Value("${gym.cookie-secure}") boolean secure){this.bookings=bookings;this.ptAdmin=ptAdmin;this.streak=streak;this.service=service;this.attendance=attendance;this.checkin=checkin;this.facility=facility;this.json=json;this.secure=secure;}
+    static int bodyLimit(String path){return path.matches(".*/admin/posts/[0-9]+/images(?:/[0-9]+)?$")?7100000:path.matches(".*/admin/posts(?:/[0-9]+)?$")?131072:path.matches(".*/admin/pt/schedule(?:-date)?$")||path.matches(".*/trainer/lessons/[0-9]+/journal$")?32768:8192;}
     // [처리 흐름] /auth/csrf GET API 처리: 클라이언트가 변경 요청에 넣을 CSRF 토큰과 헤더 이름을 조회합니다.
     @GetMapping("/auth/csrf") ResponseEntity<?> csrf(CsrfToken token){return response(AuthService.Reply.ok(Map.of("token",token.getToken(),"headerName",token.getHeaderName())));}
     // [처리 흐름] /me GET API 처리: 보안 필터에서 검증된 계정의 내 정보를 조회합니다.
     @GetMapping("/me") ResponseEntity<?> me(Authentication auth){return response(service.me((AuthService.Actor)auth.getPrincipal()));}
     // [기능] 본인 출석 API는 세션 주체의 월별 출석 날짜·고유 일수를 반환합니다.
+    @GetMapping("/trainer/lessons") ResponseEntity<?> trainerLessons(Authentication auth){return response(AuthService.Reply.ok(service.trainerLessons((AuthService.Actor)auth.getPrincipal())));}
+    @GetMapping("/admin/pt/assignment") ResponseEntity<?> ptAssignment(Authentication auth,@RequestParam String accountId){return response(AuthService.Reply.ok(ptAdmin.assignment((AuthService.Actor)auth.getPrincipal(),accountId)));}
     @GetMapping("/me/pauses") ResponseEntity<?> pauses(Authentication auth){return response(AuthService.Reply.ok(service.pauses((AuthService.Actor)auth.getPrincipal())));}
     @GetMapping("/admin/pauses") ResponseEntity<?> adminPauses(Authentication auth){return response(AuthService.Reply.ok(service.adminPauses((AuthService.Actor)auth.getPrincipal())));}
     @GetMapping("/me/pt") ResponseEntity<?> pt(Authentication auth,@RequestParam String month) { return response(AuthService.Reply.ok(bookings.summary((AuthService.Actor)auth.getPrincipal(),month))); }
@@ -50,10 +53,10 @@ class ApiController {
     @GetMapping("/admin/facility-settings") ResponseEntity<?> facilitySettings(){return response(facility.settings());}
     @GetMapping("/me/qr/{credentialId}") ResponseEntity<?> qrStatus(Authentication auth,@PathVariable String credentialId){return response(checkin.status((AuthService.Actor)auth.getPrincipal(),credentialId));}
     // [기능] ApiController.command 메서드: 변경 요청을 공통 진입점에서 읽고 업무 경로에 맞는 서비스 함수를 호출합니다.
-    @PostMapping({"/me/pauses","/me/pauses/{id}/cancel","/admin/pauses/{id}/decision","/me/bookings","/me/bookings/{id}/move","/me/bookings/{id}/cancel","/admin/pt/trainers","/admin/pt/passes","/admin/pt/slots","/admin/pt/schedule","/admin/pt/schedule-date","/auth/register","/me/nickname","/auth/login","/auth/mfa/verify","/auth/code/consume","/auth/logout","/auth/reauthenticate","/admin/members","/admin/members/delete","/admin/accounts/{id}/status","/admin/accounts/{id}/codes","/admin/accounts/{id}/membership","/me/qr","/admin/checkin-devices","/admin/checkins","/admin/facility-settings"})
+    @PostMapping({"/trainer/lessons/{id}/journal","/admin/pt/assignment","/admin/pauses/approve-batch","/me/pauses","/me/pauses/{id}/cancel","/admin/pauses/{id}/decision","/me/bookings","/me/bookings/{id}/move","/me/bookings/{id}/cancel","/admin/pt/trainers","/admin/pt/passes","/admin/pt/slots","/admin/pt/schedule","/admin/pt/schedule-date","/auth/register","/me/nickname","/auth/login","/auth/mfa/verify","/auth/code/consume","/auth/logout","/auth/reauthenticate","/admin/members","/admin/members/delete","/admin/accounts/{id}/status","/admin/accounts/{id}/codes","/admin/accounts/{id}/membership","/me/qr","/admin/checkin-devices","/admin/checkins","/admin/facility-settings"})
     ResponseEntity<?> command(HttpServletRequest request,Authentication authentication,@PathVariable(required=false) String id) throws IOException {
         // [처리 흐름] ApiController.command의 bytes 본문 길이 검사: 본문은 8KB까지만 허용합니다. 한 바이트 더 읽어 한도 초과 여부를 판별합니다.
-        int limit=request.getRequestURI().matches(".*/admin/pt/schedule(?:-date)?$")?32768:8192;
+        int limit=bodyLimit(request.getRequestURI());
         byte[] bytes=request.getInputStream().readNBytes(limit+1);
         if(bytes.length>limit)throw new ApiError(413,"BODY_TOO_LARGE","요청 내용이 너무 큽니다.");
         Map<String,Object> body;
@@ -65,6 +68,8 @@ class ApiController {
         String scope=actor==null?service.publicScope(source,body):"account:"+actor.id();
         String target=id;
         return response(service.operation(scope,path,request.getHeader("Idempotency-Key"),body,()->switch(path){
+            case "/admin/pauses/approve-batch" -> service.approvePauses(actor,body);
+            case "/admin/pt/assignment" -> ptAdmin.assign(actor,body);
             case "/me/pauses" -> service.requestPause(actor,body);
             case "/me/bookings" -> bookings.create(actor,body,request.getHeader("Idempotency-Key"));
             case "/admin/pt/trainers" -> ptAdmin.trainer(actor,body);
@@ -85,7 +90,7 @@ class ApiController {
             case "/admin/checkin-devices" -> checkin.registerDevice(actor);
             case "/admin/checkins" -> checkin.consume(actor,body,request.getHeader("Idempotency-Key"));
             case "/admin/facility-settings" -> facility.saveSettings(actor,body);
-            default -> path.startsWith("/me/pauses/")?service.cancelPause(actor,target,body):path.startsWith("/admin/pauses/")?service.decidePause(actor,target,body):path.startsWith("/me/bookings/") ? (path.endsWith("/cancel") ? bookings.cancel(actor,target,body,request.getHeader("Idempotency-Key")) : bookings.move(actor,target,body,request.getHeader("Idempotency-Key"))) : path.endsWith("/membership")?service.registerMembership(actor,target,body):path.endsWith("/status")?service.changeStatus(actor,target,body):service.issueCode(actor,target,body);
+            default -> path.startsWith("/trainer/lessons/")?service.saveTrainerJournal(actor,target,body):path.startsWith("/me/pauses/")?service.cancelPause(actor,target,body):path.startsWith("/admin/pauses/")?service.decidePause(actor,target,body):path.startsWith("/me/bookings/") ? (path.endsWith("/cancel") ? bookings.cancel(actor,target,body,request.getHeader("Idempotency-Key")) : bookings.move(actor,target,body,request.getHeader("Idempotency-Key"))) : path.endsWith("/membership")?service.registerMembership(actor,target,body):path.endsWith("/status")?service.changeStatus(actor,target,body):service.issueCode(actor,target,body);
         }));
     }
     // [기능] response 메서드: 성공·실패 JSON 형식을 통일하고 세션 발급·삭제 쿠키 및 캐시 금지 헤더를 설정합니다.

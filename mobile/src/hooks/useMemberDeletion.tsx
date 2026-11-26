@@ -1,3 +1,4 @@
+// [목적] 관리자 회원 필터·선택·개인정보 삭제 확인을 웹과 앱에서 공유합니다.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import type { MemberSummary } from '../api/authApi';

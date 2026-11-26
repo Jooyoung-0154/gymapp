@@ -4,7 +4,7 @@ import { useOccupancy } from '../hooks/useOccupancy';
 import { useNavigate } from '../navigation/router';
 import { useAuth } from '../state/AuthContext';
 import { useMembership } from '../hooks/useMembership';
-// [목적] HomeScreen.tsx 파일: 혼잡도·이용권·출석 요약과 다음 예약을 보여 줍니다. 혼잡도·이용권·QR·연속 출석은 실제 API를 사용하고 예약 요약은 예시입니다.
+// [목적] HomeScreen.tsx 파일: 혼잡도·이용권·출석 요약과 다음 예약을 보여 줍니다. 혼잡도·이용권·QR·연속 출석은 실제 API를 사용하고 예약 요약도 실제 API를 사용합니다.
 import { StreakProgress } from '../components/StreakProgress';
 
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';

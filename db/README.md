@@ -54,3 +54,13 @@ PostgreSQL 구간 배제 제약은 [공식 범위형 문서](https://www.postgre
 2026-11-25: 기존 개발 DB는 `008_pt_count_only.sql`, `009_trainer_weekly_schedule.sql`로 PT 횟수 전용 관리와 요일별 시간표·30분 수업을 지원한다. `tools/prepare-dev-app.ps1`에도 순서대로 포함되어 있다. 기존 기록은 삭제하지 않는다.
 
 2026-11-26: `010_trainer_schedule_details.sql`은 기존 단일 break time을 다중 목록으로 보존하고, 날짜별 시간표 예외와 과거 예약을 보존하는 슬롯 구간 고유 제약을 추가한다. 준비 스크립트에 포함되어 있다.
+
+2026-11-26: `015_notifications_runtime.sql`은 알림 설정 버전·JOURNAL 유형과 알림함 실행 권한을 추가한다. 기존 개발 DB에 적용했으며 준비·임시 검증 DB 생성 과정에도 포함한다. 외부 푸시 발송 작업은 별도다.
+
+2026-11-26: `016_notification_sse.sql`은 알림 INSERT·읽음 UPDATE 트리거를 등록한다. 커밋 뒤 수신자 ID만 NOTIFY하며 별도 SSE 연결로 전파한다. 실제 개발 DB·준비/검증 스크립트 반영 완료.
+
+2026-11-26: `017_scheduled_notifications.sql`은 예약·시설 계약 변경 트리거와 예정 작업 권한을 추가한다. PT 25시간/1시간 전, 시설 7일/1일 전 한국 시간 09:00 작업을 계획한다. 개발 DB 반영·기존 미래 작업 초기 계산 완료. 과거 예정은 소급하지 않는다.
+
+2026-11-26: `018_notice_deletion.sql`은 posts.deleted_at을 추가한다. 공지사항 삭제 시 목록·직접 본문/첨부 접근을 차단하며 원문/이력의 물리적 파기는 수행하지 않는다. 개발 DB 적용·준비 스크립트 반영 완료.
+
+2026-11-26: `019_notice_immediate_publication.sql`은 공지사항 초안·게시 해제 개념 폐지에 따라 삭제되지 않은 기존 공지를 공개 전환하고 버전/이력/SYSTEM 감사 기록을 남긴다. 개발 DB에서 1건 전환 완료. 이후 서버는 별도 플래그 없이 NOTICE 저장 즉시 공개한다. 삭제된 공지는 재노출하지 않는다.

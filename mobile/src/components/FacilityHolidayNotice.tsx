@@ -1,3 +1,4 @@
+// [목적] 서버의 휴무 상태를 확인하고 회원별·날짜별 한 번의 홈 안내창을 표시합니다.
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Modal, Pressable, Text, View } from 'react-native';
 import { authApi } from '../api/client';

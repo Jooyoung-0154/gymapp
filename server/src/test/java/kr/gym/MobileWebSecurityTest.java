@@ -59,6 +59,13 @@ class MobileWebSecurityTest {
         assertThat(mvc.perform(get("/api/v1/admin/pauses").cookie(new Cookie("GYM_SESSION","pause-operator"))).andReturn().getResponse().getStatus()).isEqualTo(200);
         assertThat(mvc.perform(get("/api/v1/me/pauses")).andReturn().getResponse().getStatus()).isEqualTo(401);
     }
+    @Test void trainerRoutesRequireTrainerRoleAndDoNotGrantOperatorAccess() throws Exception {
+        var trainer=new AuthService.Actor("27","8",List.of("TRAINER"));var member=new AuthService.Actor("28","9",List.of("MEMBER"));
+        when(service.authenticate("trainer-login")).thenReturn(trainer);when(service.authenticate("journal-member")).thenReturn(member);when(service.trainerLessons(trainer)).thenReturn(Map.of("lessons",List.of()));
+        assertThat(mvc.perform(get("/api/v1/trainer/lessons").cookie(new Cookie("GYM_SESSION","trainer-login"))).andReturn().getResponse().getStatus()).isEqualTo(200);
+        assertThat(mvc.perform(get("/api/v1/trainer/lessons").cookie(new Cookie("GYM_SESSION","journal-member"))).andReturn().getResponse().getStatus()).isEqualTo(403);
+        assertThat(mvc.perform(get("/api/v1/admin/members").cookie(new Cookie("GYM_SESSION","trainer-login"))).andReturn().getResponse().getStatus()).isEqualTo(403);
+    }
     @MockitoBean CheckinService checkin;
     @MockitoBean FacilityService facility;
 

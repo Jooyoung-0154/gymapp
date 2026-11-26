@@ -1,3 +1,4 @@
+// [목적] 이름·부분 전화번호 비교와 표시용 전화번호 형식을 정리합니다.
 export type SearchablePerson = { name: string; phone?: string };
 
 /** 이름 일부와 하이픈·공백을 포함한 전체/부분 전화번호를 검색한다. */

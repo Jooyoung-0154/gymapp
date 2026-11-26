@@ -135,16 +135,17 @@ PT07 kind는 MEMBER_ON_TIME/MEMBER_LATE/TRAINER_REASON/ADMIN로 제안하되 서
 |---|---|---|---|
 | CO01 | GET /posts, GET /posts/{id} | 로그인 | type,q,cursor → 게시된 공지/팁·제목검색 |
 | CO02 | GET /admin/posts, GET /admin/posts/{id} | 운영자 | 필터 → 초안 포함 |
-| CO03 | POST /admin/posts, PATCH /admin/posts/{id} | 운영자 | type,title,body,videoLinks,pinned,expectedVersion(수정) → 초안/수정본 |
-| CO04 | POST /admin/posts/{id}/images | 운영자 | multipart file,position,expectedVersion → 검증된 이미지ID |
-| CO05 | DELETE /admin/posts/{id}/images/{imageId} | 운영자 | expectedVersion → 연결 제거·객체 정리 상태 |
-| CO06 | POST /admin/posts/{id}/publication | 운영자 | PUBLISH/UNPUBLISH,expectedVersion → 게시상태 |
+| CO03 | POST /admin/posts, POST /admin/posts/{id} | 운영자 | type,title,body,videoLinks,pinned,version(수정) → 초안/수정본 |
+| CO04 | POST /admin/posts/{id}/images | 운영자 | JSON base64,version → 검증된 첨부를 포함한 게시물 |
+| CO05 | POST /admin/posts/{id}/images/{imageId} | 운영자 | version → 연결·DB 이미지 데이터 제거 |
+| CO06 | POST /admin/posts/{id}/publication | 운영자 | PUBLISH/UNPUBLISH,version → 게시상태; DELETE,confirmed=true,version → 삭제 기록(id,deleted=true) |
 | CO07 | GET /posts/{id}/images/{imageId} | 게시물 열람 권한자 | 없음 → 접근검증 후 이미지; 비공개 직접 객체 접근 차단 |
-| NT01 | GET /me/notifications | 로그인 | cursor,type → 본인 알림함 |
-| NT02 | POST /me/notifications/{id}/read | 본인 | 없음 → 읽음 |
-| NT03 | GET /me/notification-preferences, PUT /me/notification-preferences | 본인 | 종류별 pushEnabled,expectedVersion(수정) → 설정 |
+| NT01 | GET /me/notifications | 로그인 | before(마지막 ID, 선택) → 본인 알림 50건·nextCursor·미읽음 수 |
+| NT02 | POST /me/notifications/{id}/read | 본인 | {}·Idempotency-Key → 반복 호출 가능한 읽음 처리 |
+| NT03 | GET /me/notification-preferences, POST /me/notification-preferences | 본인 | settings(6종 boolean),version·Idempotency-Key(저장) → 설정·새 버전; 충돌 409 |
 | NT04 | POST /me/push-devices | 앱 본인 | platform,token,installationId → 등록ID; 토큰 비노출 |
 | NT05 | DELETE /me/push-devices/{id} | 본인 | expectedVersion → 회수 |
+| NT06 | GET /me/notifications/stream | 로그인 | SSE connected/changed/auth-expired·15초 heartbeat; 세션 쿠키 인증·본문 미전송 |
 | OP01 | GET /admin/dashboard | 운영자 | 없음 → 혼잡·예약·대기·실패 작업·관측 시각 |
 | OP02 | GET /gym/calendar | 로그인 | from,to → 운영시간·휴무; 비공개 설정 제외 |
 | OP03 | GET /admin/settings, PATCH /admin/settings | 운영자 | 운영시간·혼잡도·휴회한도,reason,expectedVersion → 버전·적용일 |
@@ -291,3 +292,24 @@ GET /api/v1/admin/pt/settings의 accounts·trainers 각 항목에 phone을 추�
 - `GET /admin/pauses`: 운영자 전용 전체 내역 `{requests}`. 회원 이름·전화번호 포함, 대기 우선.
 - `POST /admin/pauses/{id}/decision`: `{version,decision:APPROVE|REJECT,reason?}`. 승인 시 시설 이용권 연장·후속 계약 충돌 조정·휴회 겹친 PT 예약의 미차감 확보 해제를 동일 트랜잭션에서 처리. `{id,status,extendedDays,cancelledBookings}`. 시작일 경과·중복 처리·권한 부족 거절.
 - 날짜별 휴무 여부는 휴회 신청 일수 계산에서 제외하지 않으며 시작·종료일 모두 포함. PT 이용권에는 별도 만료일을 만들지 않음.
+
+
+## 2026-11-26 휴회 연간 현황·일괄 승인
+
+- `GET /admin/pauses` requests에 `annualUsage:[{year,usedDays,approvedDays,pendingDays,totalDays}]`, `bulkEligible` 추가. 실제 사용은 승인된 휴회 중 오늘까지의 일수, 승인 누계는 예정 포함, totalDays는 승인 누계+대기 신청. 취소·거절 제외.
+- `POST /admin/pauses/approve-batch`: 운영자 전용 `{targets:[{id,version}]}`. 1~100건, 중복 금지. 관련 회원 잠금 후 버전·대기 상태·연간 합계(신청이 걸친 모든 연도에서 30 미만) 재검증. 개별 승인 조건은 유지.
+- 응답 `{approvedCount,extendedDays,cancelledBookings}`. CSRF·명령키 필수. 저장점으로 묶어 중간 업무 거절 시에도 앞선 승인·연장·예약 취소를 모두 원복한 뒤 업무 오류를 반환. 동일 명령키 재시도는 저장된 결과 사용.
+- 개별 승인·거절 reason은 기존 선택 필드로 호환 유지하되 관리자 화면에서는 입력받지 않음. 합계 30일은 일괄 대상 제외, 개별 승인 가능.
+
+
+## 2026-11-26 담당 연결·트레이너 PT 일지
+
+- `GET /admin/pt/assignment?accountId=...`: 운영자 전용 `{assignmentId,trainerId,trainerName}`. 미지정은 빈 ID.
+- `POST /admin/pt/assignment`: `{accountId,trainerId,expectedAssignmentId}`. 현재 배정 잠금·ID 검사 후 기존 배정 종료/새 배정 시작. 횟수 충전과 분리, 기존 예약·이력의 trainer_id는 변경하지 않음. 예약된 미래 배정이 있으면 수동 변경 거절.
+- `GET /trainer/lessons`: TRAINER 전용. 인증 계정의 활성 트레이너가 담당한 종료 수업만 반환. `{lessons:[{id,memberName,date,time,durationMinutes,journal,version,attended,editable}]}`.
+- `POST /trainer/lessons/{id}/journal`: `{body,version,attended:true}`, 명령키·CSRF 사용. 완료된 본인 수업만 쓰기. 최초 version=0, 수정은 현재 journal 버전. 미래·취소·NO_SHOW·타인·제한 일지 거절. 암호화 본문과 불변 수정 이력 저장, 본인 진행 확인 후 outcome=ATTENDED 기록.
+- 회원 일지 읽기는 기존 `/me/pt` 본인 수업의 VISIBLE 일지 연결을 재사용. 트레이너도 일반 운영자 API 접근 권한은 별도로 부여하지 않는다.
+
+2026-11-26 알림 구현 범위: NT01~03 앱 내부 알림함·읽음·푸시 수신 설정 저장을 연결했다. 예약 확정/변경/취소, 일지 첫 등록, 휴회 승인/거절, 담당 연결/변경 시 실제 사건과 함께 알림을 저장한다. 외부 푸시(NT04~05), 예약 예정·만료 시간 도래 작업, 보상 알림 생성은 후속 범위다. 설정을 꺼도 알림함 기록은 유지한다.
+
+2026-11-26 자동 예정 알림: 신규 HTTP API 없이 서버 주기 작업으로 notification_jobs를 확정 알림으로 전환한다. PT 시작 25시간/1시간 전, 시설 만료 7일/1일 전 한국 시간 09:00. 원본 변경 시 재계산·기동 전 목표 소급 없음·중복 및 최신 상태 검사. 결과는 NT01/NT06으로 조회·전달한다. PT 만료 알림·외부 푸시는 생성하지 않는다.

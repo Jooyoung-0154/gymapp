@@ -1,3 +1,4 @@
+// [목적] 정기적으로 종료 수업을 정산하고 앞으로 공개할 수업 시간을 갱신합니다.
 package kr.gym;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;

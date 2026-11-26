@@ -1,3 +1,4 @@
+// [목적] 회원별 출석 집계를 주기적으로 실행하고 실패한 회원을 기록합니다.
 package kr.gym;
 
 import org.springframework.jdbc.core.JdbcTemplate;

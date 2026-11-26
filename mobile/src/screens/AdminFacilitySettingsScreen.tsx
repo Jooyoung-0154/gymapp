@@ -60,7 +60,7 @@ export function AdminFacilitySettingsScreen() {
         <View style={[ui.row,{justifyContent: 'flex-start',gap:6,zIndex:3}]}><Text style={ui.label}>혼잡도 기준</Text><InfoTip text="보통 기준 미만은 여유, 보통 기준 이상은 보통, 혼잡 기준 이상은 혼잡으로 표시돼요." /></View>
       </View>
       <View style={ui.card}>
-        <View style={[ui.row,{justifyContent:'flex-start',gap:6}]}><Text style={ui.label}>일괄 운영시간 설정</Text><InfoTip text="하루 종일 운영하면 24시간 운영을 체크해 주세요. 종료 시각이 시작 시각보다 이르면 다음 날 종료로 자동 처리해요. 예: 22:00~02:00은 다음 날 새벽 2시까지 운영해요." /></View>
+        <View style={[ui.row,{justifyContent:'flex-start',gap:6}]}><Text style={ui.label}>일괄 운영시간 설정</Text><InfoTip text="하루 종일 운영하면 24시간 운영을 체크해 주세요."/></View>
         <Pressable accessibilityRole="checkbox" accessibilityLabel="24시간 운영" accessibilityState={{checked:allDay,disabled:busy}} disabled={busy} onPress={()=>setAllDay(value=>!value)} style={{flexDirection:'row',alignItems:'center',alignSelf:'flex-start',gap:8,minHeight:44,paddingHorizontal:12,borderRadius:10,borderWidth:1,borderColor:allDay?colors.primary:'#A58C79',backgroundColor:allDay?colors.congestion:colors.card}}><Text style={ui.label}>{allDay?'☑':'☐'} 24시간 운영</Text></Pressable>
         {!allDay && <View style={ui.row}><View style={ui.field}><Text style={ui.label}>시작 시각</Text><TextInput accessibilityLabel="공통 영업 시작" placeholder="HH:MM" value={opensAt} onChangeText={setOpensAt} maxLength={5} editable={!busy} style={ui.input}/></View><View style={ui.field}><Text style={ui.label}>종료 시각</Text><TextInput accessibilityLabel="공통 영업 종료" placeholder="HH:MM" value={closesAt} onChangeText={setClosesAt} maxLength={5} editable={!busy} style={ui.input}/></View></View>}
       </View>

@@ -28,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setChecking(true); setError('');
     try {
       const me = await authApi.me();
-      if (!me.roles.some(role => ['MEMBER', 'OPERATOR'].includes(role))) throw new Error('등록된 회원 계정으로 로그인해 주세요.');
+      if (!me.roles.some(role => ['MEMBER', 'OPERATOR', 'TRAINER'].includes(role))) throw new Error('등록된 회원 계정으로 로그인해 주세요.');
       if (current === generation.current) setAccount(me);
     } catch (e) {
       if (current !== generation.current) return;
@@ -44,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (result.approvalPending) throw new Error('승인 대기 중입니다. 운영자 승인 후 다시 로그인해 주세요.');
     const me = await authApi.me();
     if (current !== generation.current) return;
-    if (!me.roles.some(role => ['MEMBER', 'OPERATOR'].includes(role))) {
+    if (!me.roles.some(role => ['MEMBER', 'OPERATOR', 'TRAINER'].includes(role))) {
       await authApi.logout();
       throw new Error('회원 또는 운영자 계정으로 로그인해 주세요.');
     }

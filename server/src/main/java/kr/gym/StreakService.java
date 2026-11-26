@@ -1,3 +1,4 @@
+// [목적] 실제 입장·휴무·휴회에 따라 연속 출석과 보상 이용일을 계산합니다.
 package kr.gym;
 
 import java.sql.Date;

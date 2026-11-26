@@ -1,3 +1,4 @@
+// [목적] 시작일·만료일을 모두 포함한 총 등록일수를 표시합니다.
 import { Text, View } from 'react-native';
 import { membershipTotalDays } from '../utils/adminNavigation';
 import { memberStyles as ui } from './memberStyles';

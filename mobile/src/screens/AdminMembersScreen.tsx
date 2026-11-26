@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigate, useSearchParams } from '../navigation/router';
 import type { MemberSummary } from '../api/authApi';
 import { useAdmin } from '../state/AdminContext';
-import { adminSections, selectAdminMembers, type AdminMemberSection } from '../utils/adminNavigation';
+import { adminSections, type AdminMemberSection } from '../utils/adminNavigation';
 import { colors, fonts } from '../theme/warmWellness';
 import { AdminMembershipFormScreen } from './AdminMembershipFormScreen';
 import { RegistrationActions } from '../components/RegistrationActions';
