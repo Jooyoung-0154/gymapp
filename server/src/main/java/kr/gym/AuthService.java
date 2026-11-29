@@ -196,6 +196,7 @@ public class AuthService {
     Reply requestPause(Actor actor,Map<String,Object> body){return new PauseService(db,crypto).request(actor,body);}
     Reply cancelPause(Actor actor,String id,Map<String,Object> body){return new PauseService(db,crypto).cancel(actor,id,body);}
     Reply approvePauses(Actor actor,Map<String,Object> body){return new PauseService(db,crypto).approveBatch(actor,body);}
+    Reply deleteProcessedPauses(Actor actor,Map<String,Object> body){return new PauseService(db,crypto).deleteProcessed(actor,body);}
     Reply decidePause(Actor actor,String id,Map<String,Object> body){return new PauseService(db,crypto).decide(actor,id,body);}
     public Reply members(Actor actor) { return members(actor, ""); }
     public Reply members(Actor actor,String before) {
@@ -368,6 +369,77 @@ public class AuthService {
     }
     // [기능] codeError 메서드: 일회용 코드 실패를 공통 안내 문구로 반환합니다.
     private ApiError codeError(){return new ApiError(422,"CODE_INVALID","코드가 올바르지 않거나 사용할 수 없습니다. 데스크에 재발급을 요청해 주세요.");}
+    // [정의] 자진 탈퇴는 계약 정산과 별개의 접수입니다. 잔여 이용권·예약을 취소하거나 횟수를 포기시키지 않습니다.
+    public Map<String,Object> withdrawalPreview(Actor actor){
+        return transactions.execute(status->{var row=withdrawalMember(actor);return withdrawalImpact(row);});
+    }
+    private Map<String,Object> withdrawalMember(Actor actor){
+        if(actor==null||!actor.roles().contains("MEMBER"))throw new ApiError(403,"ACCESS_DENIED","회원 본인만 탈퇴를 신청할 수 있어요.");
+        var row=account(actor.id());
+        if(roles(actor.id()).stream().anyMatch(role->List.of("OPERATOR","TRAINER").contains(role)))throw new ApiError(403,"STAFF_WITHDRAWAL_BLOCKED","운영자·트레이너 계정의 탈퇴는 데스크에 문의해 주세요.");
+        var members=db.queryForList("SELECT id FROM gym.members WHERE account_id=?::bigint AND status='ACTIVE' FOR UPDATE",actor.id());
+        if(!"ACTIVE".equals(row.get("status"))||members.isEmpty())throw new ApiError(409,"MEMBER_NOT_ACTIVE","활성 회원 계정에서 탈퇴를 신청해 주세요.");
+        var sessions=db.queryForList("SELECT id FROM gym.account_sessions WHERE id=?::bigint AND account_id=?::bigint AND revoked_at IS NULL AND security_version=? AND expires_at>now() AND last_seen_at>now()-interval '7 days' FOR UPDATE",actor.sessionId(),actor.id(),row.get("security_version"));
+        if(sessions.isEmpty())throw new ApiError(401,"UNAUTHENTICATED","로그인이 만료됐어요. 다시 로그인해 주세요.");
+        row.put("member_id",members.getFirst().get("id"));return row;
+    }
+    // [기능] 탈퇴 전에 서버의 최신 시설 기간·PT 잔여·예약·휴회 신청 영향을 보여줍니다.
+    private Map<String,Object> withdrawalImpact(Map<String,Object> row){
+        Object member=row.get("member_id");
+        var result=new LinkedHashMap<String,Object>();result.put("version",row.get("security_version"));
+        result.put("facilityDays",db.queryForObject("SELECT COALESCE(sum(GREATEST(0,current_expires_on-GREATEST(starts_on,(now() AT TIME ZONE 'Asia/Seoul')::date)+1)),0) FROM gym.memberships WHERE member_id=? AND status='REGISTERED'",Long.class,member));
+        result.put("ptRemaining",db.queryForObject("SELECT COALESCE(sum(balance),0) FROM gym.pt_passes WHERE member_id=? AND status='REGISTERED'",Long.class,member));
+        result.put("ptHeld",db.queryForObject("SELECT COALESCE(sum(held_count),0) FROM gym.pt_passes WHERE member_id=? AND status='REGISTERED'",Long.class,member));
+        result.put("bookings",db.queryForObject("SELECT count(*) FROM gym.pt_bookings WHERE member_id=? AND status='CONFIRMED'",Long.class,member));
+        result.put("pendingPauses",db.queryForObject("SELECT count(*) FROM gym.pause_requests WHERE member_id=? AND status='REQUESTED'",Long.class,member));
+        return result;
+    }
+    // [처리 흐름] 현재 비밀번호 재확인 → 파기 접수·계정/QR/푸시 접근 차단 → 202 접수증. 파기 완료로 표시하지 않습니다.
+    public Reply requestWithdrawal(Actor actor,Map<String,Object> body){
+        if(!Boolean.TRUE.equals(body.get("confirmed"))||!Boolean.TRUE.equals(body.get("settlementAcknowledged")))throw ApiError.invalid("탈퇴 영향과 정산 별도 안내를 확인해 주세요.");
+        var row=withdrawalMember(actor);
+        if(!(body.get("version") instanceof Number version)||version.doubleValue()!=version.intValue()||version.intValue()!=((Number)row.get("security_version")).intValue())throw new ApiError(409,"VERSION_CONFLICT","계정 정보가 변경됐어요. 탈퇴 화면을 다시 열어 주세요.");
+        String password=text(body,"currentPassword",256);byte[] fingerprint=(byte[])row.get("phone_lookup_hmac");
+        int attempts=db.queryForObject("SELECT count(*) FROM gym.login_attempts WHERE login_fingerprint=? AND NOT succeeded AND attempted_at>now()-interval '15 minutes'",Integer.class,fingerprint);
+        if(attempts>=5||live(row.get("locked_until")))throw new ApiError(429,"LOGIN_LIMITED","잠시 후 다시 시도해 주세요.");
+        if(row.get("password_hash")==null||!crypto.matches(password,(String)row.get("password_hash"))){failed(row,fingerprint,crypto.fingerprint("source:withdrawal"));throw new ApiError(422,"CURRENT_PASSWORD_INCORRECT","현재 비밀번호가 일치하지 않아요.");}
+        // [기능] 계정·회원 잠금 안에서 즉시 접근을 막습니다. 계약·예약·휴회 원장의 상태와 잔여 횟수는 보존합니다.
+        redactMemberResponses(actor.id());
+        db.update("UPDATE gym.accounts SET status='WITHDRAWN',password_hash=NULL,security_version=security_version+1,locked_until=NULL,updated_at=now() WHERE id=?::bigint",actor.id());
+        db.update("UPDATE gym.members SET status='WITHDRAWN' WHERE account_id=?::bigint",actor.id());
+        db.update("UPDATE gym.account_sessions SET revoked_at=now() WHERE account_id=?::bigint AND revoked_at IS NULL",actor.id());
+        db.update("UPDATE gym.auth_codes SET revoked_at=now() WHERE account_id=?::bigint AND revoked_at IS NULL",actor.id());
+        db.update("UPDATE gym.member_qr_credentials SET revoked_at=now() WHERE member_id=? AND revoked_at IS NULL",row.get("member_id"));
+        var receipt=db.queryForMap("SELECT * FROM gym.enqueue_member_withdrawal(?::bigint)",actor.id());
+        audit(actor,"ACCOUNT",actor.id(),"WITHDRAWAL_REQUESTED","SELF_WITHDRAWAL");
+        return new Reply(202,Map.of("requestId",receipt.get("request_id").toString(),"requestedAt",((Timestamp)receipt.get("requested_at")).toInstant().toString(),"status","BLOCKED_ACCESS"),"");
+    }
+    // [목적] 로그인한 회원 본인의 현재 비밀번호를 확인한 뒤 새 비밀번호와 세션 종료를 함께 확정합니다.
+    public Reply changePassword(Actor actor,Map<String,Object> body){
+        if(actor==null||!actor.roles().contains("MEMBER"))throw new ApiError(403,"ACCESS_DENIED","회원 본인만 비밀번호를 변경할 수 있어요.");
+        String current=text(body,"currentPassword",256),next=text(body,"newPassword",256);
+        SecurityTools.validatePassword(next);
+        var row=account(actor.id());
+        if(!"ACTIVE".equals(row.get("status"))||!db.queryForObject("SELECT EXISTS(SELECT 1 FROM gym.members WHERE account_id=?::bigint AND status='ACTIVE')",Boolean.class,actor.id()))throw new ApiError(403,"ACCESS_DENIED","활성 회원 계정에서 비밀번호를 변경해 주세요.");
+        // [처리 흐름] 요청 진입 후 다른 기기에서 비밀번호를 바꾸거나 세션을 종료한 경우를 계정 잠금 안에서 다시 검사합니다.
+        var sessions=db.queryForList("SELECT id FROM gym.account_sessions WHERE id=?::bigint AND account_id=?::bigint AND revoked_at IS NULL AND security_version=? AND expires_at>now() AND last_seen_at>now()-CASE WHEN privilege='OPERATOR' THEN interval '30 minutes' ELSE interval '7 days' END FOR UPDATE",actor.sessionId(),actor.id(),row.get("security_version"));
+        if(sessions.isEmpty())throw new ApiError(401,"UNAUTHENTICATED","로그인이 만료됐어요. 다시 로그인해 주세요.");
+        byte[] fingerprint=(byte[])row.get("phone_lookup_hmac");
+        int attempts=db.queryForObject("SELECT count(*) FROM gym.login_attempts WHERE login_fingerprint=? AND NOT succeeded AND attempted_at>now()-interval '15 minutes'",Integer.class,fingerprint);
+        if(attempts>=5||live(row.get("locked_until")))throw new ApiError(429,"LOGIN_LIMITED","잠시 후 다시 시도해 주세요.");
+        if(row.get("password_hash")==null||!crypto.matches(current,(String)row.get("password_hash"))){
+            failed(row,fingerprint,crypto.fingerprint("source:password-change"));
+            throw new ApiError(422,"CURRENT_PASSWORD_INCORRECT","현재 비밀번호가 일치하지 않아요.");
+        }
+        if(current.equals(next))throw ApiError.invalid("현재 비밀번호와 다른 새 비밀번호를 입력해 주세요.");
+        // [정의] 보안 버전 증가와 전체 세션 폐기로 다른 기기의 기존 비밀번호 인증도 무효화합니다.
+        db.update("UPDATE gym.accounts SET password_hash=?,password_changed_at=now(),security_version=security_version+1,locked_until=NULL,updated_at=now() WHERE id=?::bigint",crypto.hashPassword(next),actor.id());
+        db.update("UPDATE gym.account_sessions SET revoked_at=now() WHERE account_id=?::bigint AND revoked_at IS NULL",actor.id());
+        db.update("UPDATE gym.auth_codes SET revoked_at=now() WHERE account_id=?::bigint AND consumed_at IS NULL AND revoked_at IS NULL",actor.id());
+        audit(actor,"ACCOUNT",actor.id(),"PASSWORD_CHANGED","SELF_PASSWORD_CHANGE");
+        // [처리 흐름] 공통 응답기가 현재 기기의 로그인 쿠키도 삭제합니다. 비밀번호 원문은 응답·감사 기록에 넣지 않습니다.
+        return new Reply(200,Map.of("changed",true),"");
+    }
     // [기능] reauthenticate 메서드: 운영자의 비밀번호와 TOTP를 다시 확인해 민감 작업용 최근 인증 시각을 갱신합니다.
     public Reply reauthenticate(Actor actor,Map<String,Object> body) {
         var account=account(actor.id);

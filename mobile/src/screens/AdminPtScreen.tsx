@@ -44,7 +44,7 @@ export function AdminPtScreen() {
   }
   return <ScrollView contentContainerStyle={{padding:22,gap:32,paddingBottom:32}} keyboardShouldPersistTaps="handled">
     <Text accessibilityRole="header" style={ui.title}>PT 이용권·시간표</Text>
-    <View style={[ui.row,{flexWrap:'wrap',justifyContent:'flex-start',gap:8}]}>{([{key:'pass',label:'이용권 등록'},{key:'trainer',label:'트레이너 등록'},{key:'slot',label:'시간표 설정'}] as const).map(item=><Pressable key={item.key} accessibilityRole="button" accessibilityState={{selected:mode===item.key}} disabled={busy} onPress={()=>{setMode(item.key);setMessage('');setError('');}} style={[ui.secondary,{borderColor:colors.readableMuted},mode===item.key&&{borderColor:colors.primary,backgroundColor:colors.congestion}]}><Text style={ui.secondaryText}>{item.label}</Text></Pressable>)}</View>
+    <View style={[ui.row,{flexWrap:'wrap',justifyContent:'flex-start',gap:8}]}>{([{key:'pass',label:'PT 이용권 등록'},{key:'trainer',label:'트레이너 등록'},{key:'slot',label:'시간표 설정'}] as const).map(item=><Pressable key={item.key} accessibilityRole="button" accessibilityState={{selected:mode===item.key}} disabled={busy} onPress={()=>{setMode(item.key);setMessage('');setError('');}} style={[ui.secondary,{borderColor:colors.readableMuted},mode===item.key&&{borderColor:colors.primary,backgroundColor:colors.congestion}]}><Text style={ui.secondaryText}>{item.label}</Text></Pressable>)}</View>
     {!settings && !error && <ActivityIndicator color={colors.primary} />}
     {mode==='trainer' && choices('트레이너로 등록할 계정',settings?.accounts??[],account,setAccount)}
     {mode==='pass' && choices('PT 이용 회원',[],member,setMember)}

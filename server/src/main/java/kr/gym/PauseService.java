@@ -80,7 +80,28 @@ class PauseService {
     Map<String,Object> admin(AuthService.Actor actor){
         role(actor,"OPERATOR");var rows=db.queryForList("SELECT p.*,a.display_name_ciphertext,a.phone_ciphertext,a.status account_status,m.status member_status FROM gym.pause_requests p JOIN gym.members m ON m.id=p.member_id JOIN gym.accounts a ON a.id=m.account_id WHERE a.status<>'WITHDRAWN' ORDER BY CASE WHEN p.status='REQUESTED' THEN 0 ELSE 1 END,p.requested_at DESC");
         var byMember=new HashMap<String,List<Map<String,Object>>>();for(var row:rows)byMember.computeIfAbsent(row.get("member_id").toString(),key->new ArrayList<>()).add(row);
-        return Map.of("requests",rows.stream().map(row->{var item=view(row);item.put("name",crypto.decrypt((byte[])row.get("display_name_ciphertext")));item.put("phone",crypto.decrypt((byte[])row.get("phone_ciphertext")));var usage=usageFor(row,byMember.get(row.get("member_id").toString()));item.put("annualUsage",usage);item.put("bulkEligible","REQUESTED".equals(row.get("status"))&&date(row.get("requested_from")).isAfter(today())&&"ACTIVE".equals(row.get("account_status"))&&"ACTIVE".equals(row.get("member_status"))&&usage.stream().allMatch(year->((Number)year.get("totalDays")).intValue()<30));return item;}).toList());
+        // [처리 흐름] 사용량은 삭제한 신청까지 합산하고, 관리자에게 표시할 목록만 마지막에 걸러냅니다.
+        return Map.of("requests",rows.stream().filter(row->row.get("admin_deleted_at")==null).map(row->{var item=view(row);item.put("name",crypto.decrypt((byte[])row.get("display_name_ciphertext")));item.put("phone",crypto.decrypt((byte[])row.get("phone_ciphertext")));var usage=usageFor(row,byMember.get(row.get("member_id").toString()));item.put("annualUsage",usage);item.put("bulkEligible","REQUESTED".equals(row.get("status"))&&date(row.get("requested_from")).isAfter(today())&&"ACTIVE".equals(row.get("account_status"))&&"ACTIVE".equals(row.get("member_status"))&&usage.stream().allMatch(year->((Number)year.get("totalDays")).intValue()<30));return item;}).toList());
+    }
+    // [기능] 처리 완료 신청만 관리자 목록에서 삭제합니다. 회원 이력·휴회 한도·입장 제한에는 영향을 주지 않습니다.
+    AuthService.Reply deleteProcessed(AuthService.Actor actor,Map<String,Object> body){
+        role(actor,"OPERATOR");
+        if(!(body.get("targets") instanceof List<?> targets)||targets.isEmpty()||targets.size()>100)throw ApiError.invalid("한 번에 1~100개의 처리 완료 신청을 선택해 주세요.");
+        var requests=new TreeMap<Long,Integer>();
+        for(var value:targets){
+            if(!(value instanceof Map<?,?> target)||!(target.get("id") instanceof String id)||!(target.get("version") instanceof Number n)||n.doubleValue()!=n.intValue())throw ApiError.invalid("신청 정보를 확인해 주세요.");
+            long request;try{request=Long.parseLong(AuthService.id(id));}catch(NumberFormatException e){throw ApiError.invalid("신청 번호를 확인해 주세요.");}
+            if(requests.put(request,n.intValue())!=null)throw ApiError.invalid("중복 신청이 있어요.");
+        }
+        // [처리 흐름] 번호 순으로 잠그고 전체 대상을 먼저 검사해 뒤쪽 신청이 바뀌었을 때 일부만 삭제되지 않게 합니다.
+        for(var entry:requests.entrySet()){
+            var rows=db.queryForList("SELECT status,version,admin_deleted_at FROM gym.pause_requests WHERE id=? FOR UPDATE",entry.getKey());
+            if(rows.isEmpty())throw new ApiError(409,"PAUSE_CHANGED","변경된 신청이 있어요. 새로고침해 주세요.");
+            var row=rows.getFirst();
+            if(!List.of("APPROVED","ACTIVE","ENDED","REJECTED","CANCELLED").contains(row.get("status"))||row.get("admin_deleted_at")!=null||((Number)row.get("version")).intValue()!=entry.getValue())throw new ApiError(409,"PAUSE_CHANGED","처리 완료 신청만 삭제할 수 있어요. 새로고침해 주세요.");
+        }
+        for(Long id:requests.keySet())db.update("UPDATE gym.pause_requests SET admin_deleted_at=now(),admin_deleted_by=?::bigint,version=version+1 WHERE id=?",actor.id(),id);
+        return AuthService.Reply.ok(Map.of("deletedCount",requests.size()));
     }
     // [기능] 회원을 같은 순서로 잠그고 연간 합계 30일 미만인 신청만 일괄 승인합니다.
     AuthService.Reply approveBatch(AuthService.Actor actor,Map<String,Object> body){

@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.*;
 @SpringBootTest(properties={"gym.bootstrap=false","gym.streak.scheduling-enabled=false"})
 @Transactional
 class StreakFlowTest {
-    @Autowired JdbcTemplate db; @Autowired SecurityTools crypto;
+    @Autowired JdbcTemplate db; @Autowired SecurityTools crypto; @Autowired NotificationService notifications;
     String member,account; Long pass,policy;
     final LocalDate start=LocalDate.of(2025,11,10);
     @BeforeEach void fixture() {
@@ -32,7 +32,7 @@ class StreakFlowTest {
         Long window=db.queryForObject("INSERT INTO gym.occupancy_windows(member_id,starts_at,ends_at,status) VALUES(?::bigint,?,?,'VALID') RETURNING id",Long.class,member,Timestamp.from(time),Timestamp.from(time.plusSeconds(7200)));
         db.update("INSERT INTO gym.visits(member_id,occupancy_window_id,checked_in_at,attendance_date,admission_kind,membership_id,reward_eligible,status,source,recorded_by,reason) VALUES(?::bigint,?,?,?::date,'FACILITY',?,?,'VALID','MANUAL',?::bigint,'TEST')",member,window,Timestamp.from(time),day.toString(),pass,eligible,account);
     }
-    Map<String,Object> run(int today) { return new StreakService(db,Clock.fixed(start.plusDays(today).atTime(12,0).atZone(CheckinRules.SEOUL).toInstant(),CheckinRules.SEOUL)).reconcile(member); }
+    Map<String,Object> run(int today) { return new StreakService(db,Clock.fixed(start.plusDays(today).atTime(12,0).atZone(CheckinRules.SEOUL).toInstant(),CheckinRules.SEOUL),notifications).reconcile(member); }
     @Test void tenthVisitExtendsLastValidDayOnlyOnceAndMovesRenewal() {
         Long next=pass(start.plusDays(10),start.plusDays(39),pass);
         for(int i=0;i<10;i++)visit(i,true);
@@ -41,6 +41,10 @@ class StreakFlowTest {
         assertThat(db.queryForObject("SELECT starts_on FROM gym.memberships WHERE id=?",java.sql.Date.class,next).toLocalDate()).isEqualTo(start.plusDays(11));
         assertThat(run(9).get("cumulativeRewardDays")).isEqualTo(1);
         assertThat(db.queryForObject("SELECT count(*) FROM gym.membership_adjustments WHERE member_id=?::bigint",Integer.class,member)).isEqualTo(2);
+        // [기능] 연속 갱신 계약을 이동하거나 같은 날 재집계해도 보상 알림은 본인에게 한 건만 남깁니다.
+        var alerts=db.queryForList("SELECT body_ciphertext FROM gym.notifications WHERE recipient_account_id=?::bigint AND type_code='REWARD'",account);
+        assertThat(alerts).hasSize(1);
+        assertThat(crypto.decrypt((byte[])alerts.getFirst().get("body_ciphertext"))).isEqualTo("10일 연속 출석으로 이용일 1일이 추가됐어요.");
     }
     @Test void todayWithoutVisitIsNotAbsentButYesterdayIs() {
         for(int i=0;i<3;i++)visit(i,true);
@@ -50,12 +54,14 @@ class StreakFlowTest {
     @Test void nonEligibleVisitsDoNotEarnFacilityRewards() {
         for(int i=0;i<10;i++)visit(i,false);
         assertThat(run(9).get("cumulativeRewardDays")).isEqualTo(0);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications WHERE recipient_account_id=?::bigint AND type_code='REWARD'",Integer.class,account)).isZero();
     }
     @Test void twentyVisitsEarnTwoNonOverlappingRewards() {
         db.update("UPDATE gym.memberships SET current_expires_on='2025-12-10' WHERE id=?",pass);
         for(int i=0;i<20;i++)visit(i,true);
         assertThat(run(19).get("cumulativeRewardDays")).isEqualTo(2);
         assertThat(run(19).get("streakDays")).isEqualTo(0);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications WHERE recipient_account_id=?::bigint AND type_code='REWARD'",Integer.class,account)).isEqualTo(2);
     }
     // [기능] 실제 10일 보상 지급 경로가 시설 만료 예정도 새 날짜로 교체하는지 검증합니다.
     @Test void immediateRewardExtensionReschedulesFutureExpiryNotifications() {

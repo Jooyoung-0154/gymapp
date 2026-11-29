@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.*;
 class NotificationStreamTest {
  @LocalServerPort int port;
  @Autowired JdbcTemplate db;@Autowired SecurityTools crypto;@Autowired NotificationService notifications;
- @Autowired NotificationStreams streams;@Autowired TransactionTemplate tx;
+ @Autowired NotificationStreams streams;@Autowired TransactionTemplate tx;@Autowired StreakService streak;
  ExecutorService readers;
  HttpClient http;String account,member,token,session,otherToken,otherMember;
  final List<Channel> opened=new ArrayList<>();
@@ -71,6 +71,31 @@ class NotificationStreamTest {
   var scheduler=new ScheduledNotifications(db,crypto,tx,java.time.Clock.fixed(due,java.time.ZoneOffset.UTC),java.time.Instant.now());
   assertThat(scheduler.run()).isGreaterThanOrEqualTo(1);assertThat(arriving.get(3,TimeUnit.SECONDS)).isEqualTo("changed");
   assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications n JOIN gym.notification_jobs j ON j.id=n.job_id WHERE j.membership_id=? AND n.type_code='FACILITY_EXPIRY'",Integer.class,pass)).isEqualTo(1);
+ }
+ // [기능] 실제 출석 보상 경로의 롤백·커밋·재집계를 HTTP SSE 및 본인 알림함과 함께 확인합니다.
+ @Test void attendanceRewardCommitsOneNotificationAndSseSignal() throws Exception {
+  var policies=db.queryForList("SELECT id FROM gym.policy_versions ORDER BY id LIMIT 1",Long.class);
+  Long policy=policies.isEmpty()?db.queryForObject("INSERT INTO gym.policy_versions(version_name,effective_from,requirements_version,values_snapshot,changed_by,reason) VALUES(?,now(),'test','{}',?::bigint,'TEST SSE reward') RETURNING id",Long.class,UUID.randomUUID().toString(),account):policies.getFirst();
+  var today=java.time.LocalDate.now(CheckinRules.SEOUL);var start=today.minusDays(9);var expiry=today.plusDays(30);
+  Long pass=db.queryForObject("INSERT INTO gym.memberships(member_id,original_starts_on,original_expires_on,starts_on,current_expires_on,status,registered_by,policy_version_id) VALUES(?::bigint,?::date,?::date,?::date,?::date,'REGISTERED',?::bigint,?) RETURNING id",Long.class,member,start.toString(),expiry.toString(),start.toString(),expiry.toString(),account,policy);
+  for(int i=0;i<10;i++){
+   var day=start.plusDays(i);var time=day.atStartOfDay(CheckinRules.SEOUL).toInstant();
+   Long window=db.queryForObject("INSERT INTO gym.occupancy_windows(member_id,starts_at,ends_at,status) VALUES(?::bigint,?,?,'VALID') RETURNING id",Long.class,member,java.sql.Timestamp.from(time),java.sql.Timestamp.from(time.plusSeconds(7200)));
+   db.update("INSERT INTO gym.visits(member_id,occupancy_window_id,checked_in_at,attendance_date,admission_kind,membership_id,reward_eligible,status,source,recorded_by,reason) VALUES(?::bigint,?,?,?::date,'FACILITY',?,true,'VALID','MANUAL',?::bigint,'TEST SSE reward')",member,window,java.sql.Timestamp.from(time),day.toString(),pass,account);
+  }
+  var channel=connect(token);var arriving=channel.waiting();
+  tx.executeWithoutResult(status->{streak.reconcile(member);status.setRollbackOnly();});
+  assertThatThrownBy(()->arriving.get(250,TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+  assertThat(db.queryForObject("SELECT count(*) FROM gym.reward_awards WHERE member_id=?::bigint",Integer.class,member)).isZero();
+  assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications WHERE recipient_account_id=?::bigint AND type_code='REWARD'",Integer.class,account)).isZero();
+  assertThat(db.queryForObject("SELECT current_expires_on FROM gym.memberships WHERE id=?",java.sql.Date.class,pass).toLocalDate()).isEqualTo(expiry);
+  assertThat(streak.reconcile(member).get("cumulativeRewardDays")).isEqualTo(1);
+  assertThat(arriving.get(3,TimeUnit.SECONDS)).isEqualTo("changed");
+  streak.reconcile(member);
+  var items=(List<?>)notifications.inbox(new AuthService.Actor(account,session,List.of("MEMBER")),"").get("items");
+  assertThat(items).hasSize(1);
+  assertThat(((Map<?,?>)items.getFirst()).get("body")).isEqualTo("10일 연속 출석으로 이용일 1일이 추가됐어요.");
+  assertThat(db.queryForObject("SELECT current_expires_on FROM gym.memberships WHERE id=?",java.sql.Date.class,pass).toLocalDate()).isEqualTo(expiry.plusDays(1));
  }
  @Test void rollbackDoesNotPublishAndRevokedSessionIsDisconnected() throws Exception {
   var one=connect(token);var pending=one.waiting();

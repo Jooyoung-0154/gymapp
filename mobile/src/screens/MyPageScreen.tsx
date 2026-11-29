@@ -1,3 +1,5 @@
+import {WithdrawalPanel} from '../components/WithdrawalPanel';
+import {PasswordChangePanel} from '../components/PasswordChangePanel';
 import {NotificationInboxPanel} from '../components/NotificationInboxPanel';
 import {useNotifications} from '../hooks/useNotifications';
 import {NotificationPreferencesPanel} from '../components/NotificationPreferencesPanel';
@@ -20,13 +22,15 @@ import { colors, fonts } from '../theme/warmWellness';
 // [구성] Menu의 각 문자열은 회원정보·이용권·휴회·일지·공지사항·알림·설정·로그아웃 등의 메뉴를 식별합니다.
 // [목적] menu 상태는 Menu 또는 null이며 null은 상세 메뉴를 선택하지 않은 상태입니다.
 type Menu = 'profile' | 'membership' | 'pt' | 'pause' | 'pause-help' | 'journals' | 'news' | 'notifications' | 'settings' | 'password' | 'logout' | 'withdraw';
-const titles: Record<Menu, string> = { profile: '회원정보', membership: '시설 이용권', pt: 'PT 이용권', pause: '휴회 신청 및 내역', 'pause-help': '휴회 신청 안내', journals: 'PT 완료 일지', news: '공지사항', notifications: '알림함', settings: '알림 설정', password: '비밀번호 변경', logout: '로그아웃', withdraw: '회원 탈퇴 안내' };
+const titles: Record<Menu, string> = { profile: '회원정보', membership: '시설 이용권', pt: 'PT 이용권', pause: '휴회 신청 및 내역', 'pause-help': '휴회 신청 안내', journals: 'PT 완료 일지', news: '공지사항', notifications: '알림함', settings: '알림 설정', password: '비밀번호 변경', logout: '로그아웃', withdraw: '회원 탈퇴' };
 
 export function MyPageScreen({ onOpenBookings, active = true }: { active?: boolean; onOpenBookings: () => void }) {
   const membership = useMembership(active);
   const { state, trainerName, error: ptError, loading: ptLoading, refresh: refreshPt } = useBookingPreview();
   const { account, logout } = useAuth();
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [withdrawalBusy,setWithdrawalBusy]=useState(false);
   const [logoutError, setLogoutError] = useState('');
   // [구성] profile 변수: 서버에서 받은 계정 정보를 사용합니다. 요약 화면에서는 전화번호 가운데 네 자리를 가립니다.
   const profile = {
@@ -77,7 +81,7 @@ export function MyPageScreen({ onOpenBookings, active = true }: { active?: boole
     <View style={styles.group}><Text style={styles.groupTitle}>알림</Text><View style={styles.menuCard}>{row('notifications', '알림함', unread ? `${unread}` : undefined)}{row('settings', '알림 설정')}</View></View>
     <View style={styles.group}><Text style={styles.groupTitle}>계정 관리</Text><View style={styles.menuCard}>{row('password', '비밀번호 변경')}{row('logout', '로그아웃')}{row('withdraw', '회원 탈퇴')}</View></View>
 
-    <DetailSheet visible={menu !== null} title={menu ? titles[menu] : ''} onClose={() => setMenu(null)} footer={menu === 'logout' ? <Pressable accessibilityRole="button" disabled={logoutBusy} onPress={() => void signOut()} style={ui.button}><Text style={ui.buttonText}>{logoutBusy ? '로그아웃 중…' : '로그아웃'}</Text></Pressable> : menu === 'pt' ? <Pressable accessibilityRole="button" onPress={() => { setMenu(null); onOpenBookings(); }} style={ui.button}><Text style={ui.buttonText}>내 예약 보기</Text></Pressable> : <Pressable accessibilityRole="button" onPress={() => setMenu(null)} style={ui.button}><Text style={ui.buttonText}>확인</Text></Pressable>}>
+    <DetailSheet visible={menu !== null} title={menu ? titles[menu] : ''} onClose={() => {if(!passwordBusy&&!withdrawalBusy)setMenu(null);}} footer={menu === 'password'||menu === 'withdraw' ? null : menu === 'logout' ? <Pressable accessibilityRole="button" disabled={logoutBusy} onPress={() => void signOut()} style={ui.button}><Text style={ui.buttonText}>{logoutBusy ? '로그아웃 중…' : '로그아웃'}</Text></Pressable> : menu === 'pt' ? <Pressable accessibilityRole="button" onPress={() => { setMenu(null); onOpenBookings(); }} style={ui.button}><Text style={ui.buttonText}>내 예약 보기</Text></Pressable> : <Pressable accessibilityRole="button" onPress={() => setMenu(null)} style={ui.button}><Text style={ui.buttonText}>확인</Text></Pressable>}>
       {menu === 'profile' && <><View style={ui.card}>{pair('이름', profile.name)}{pair('휴대전화', profile.phone)}{pair('계정번호', account?.accountId ?? '')}{pair('담당 트레이너', ptLoading ? '조회 중' : ptError ? '조회 실패' : trainerName)}</View><Text style={ui.caption}>휴대전화번호 변경은 본인 확인을 위해 데스크에 문의해 주세요.</Text></>}
       {menu === 'membership' && <><View style={ui.info}><Text style={ui.title}>시설 이용권 · {membership.label}</Text><Text style={[ui.number, { fontSize: 30 }]}>{membership.expiresOn}</Text><Text style={ui.caption}>만료일</Text></View><View style={ui.card}>{pair('이용 시작', membership.startsOn)}{pair('현재 만료일', membership.expiresOn)}</View></>}
       {menu === 'pt' && <><View style={ui.card}><Text style={ui.title}>PT 이용권</Text>{pair('담당 트레이너', trainerName)}{pair('실제 잔여', `${state.remaining}회`)}{pair('현재 예약 횟수', `${heldCredits(state)}회`)}{pair('추가 예약 가능', `${available}회`)}</View><View style={ui.info}><Text style={ui.body}>예약하면 추가 예약 가능 횟수가 1회 줄어요.</Text><Text style={ui.caption}>실제 차감은 수업 예정 종료 후 이루어져요. 예약·변경·취소가 이 횟수에도 함께 반영돼요.</Text></View></>}
@@ -98,9 +102,9 @@ export function MyPageScreen({ onOpenBookings, active = true }: { active?: boole
       {menu === 'news' && <PostPanel />}
       {menu === 'notifications' && <NotificationInboxPanel inbox={inbox} />}
       {menu === 'settings' && <NotificationPreferencesPanel />}
-      {menu === 'password' && <><View style={ui.info}><Text style={ui.title}>안전하게 계정을 관리해요.</Text><Text style={ui.body}>비밀번호 변경에는 현재 계정의 본인 인증이 필요해요.</Text></View><Text style={ui.caption}>이번 디자인 미리보기에서는 비밀번호를 입력하거나 변경하지 않아요.</Text></>}
+      {menu === 'password' && <PasswordChangePanel onBusyChange={setPasswordBusy}/>} 
       {menu === 'logout' && <>{!!logoutError && <Text accessibilityRole="alert" style={ui.body}>{logoutError}</Text>}<Text style={ui.body}>로그아웃하면 다음 이용 시 다시 로그인해야 해요.</Text><View style={ui.info}><Text style={ui.caption}>현재 기기의 로그인 세션이 종료돼요.</Text></View></>}
-      {menu === 'withdraw' && <><Text style={ui.body}>탈퇴하기 전에 남은 이용권과 예약을 확인해 주세요.</Text><View style={ui.card}>{pair('시설 이용권', `${membership.remainingDays}일`)}{pair('PT 실제 잔여', `${state.remaining}회`)}{pair('현재 예약 횟수', `${heldCredits(state)}회`)}</View><Text style={ui.caption}>탈퇴는 환불 실행이나 남은 계약 포기 동의로 간주되지 않아요. 정산은 데스크에 별도로 문의해 주세요.</Text><View style={ui.info}><Text style={ui.small}>현재는 안내 화면만 확인해요. 실제 탈퇴가 접수되거나 회원정보가 삭제되지 않아요.</Text></View></>}
+      {menu === 'withdraw' && <WithdrawalPanel onBusyChange={setWithdrawalBusy}/>} 
     </DetailSheet>
   </MemberPage>;
 }

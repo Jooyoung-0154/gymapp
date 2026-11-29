@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Outlet, useLocation, useNavigate } from '../navigation/router';
 import { AdminProvider, useAdmin } from '../state/AdminContext';
 import { useAuth } from '../state/AuthContext';
-import { adminBackTarget, adminSections } from '../utils/adminNavigation';
+import { adminBackTarget, adminTabs, adminTabSelected } from '../utils/adminNavigation';
 import { colors, fonts } from '../theme/warmWellness';
 
 export function AdminLayout() { return <AdminProvider><AdminAppShell /></AdminProvider>; }
@@ -14,11 +14,10 @@ function AdminAppShell() {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const { account, logout } = useAuth();
-  const { members, busy, error, notice, pendingPauseCount } = useAdmin();
+  const { busy, error, notice, pendingPauseCount } = useAdmin();
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [logoutError, setLogoutError] = useState('');
   const form = adminBackTarget(pathname, search) === '/admin/memberships';
-  const pendingCount = members.filter(member => member.status === 'PENDING' && member.accountStatus === 'PENDING').length;
   async function signOut() {
     if (busy || logoutBusy) return;
     setLogoutBusy(true); setLogoutError('');
@@ -36,11 +35,10 @@ function AdminAppShell() {
     </View>
     {!form && account?.roles.includes('TRAINER') && <Pressable accessibilityRole="link" onPress={()=>navigate('/trainer')} style={styles.headerAction}><Text style={styles.headerActionText}>내 PT 수업 일지</Text></Pressable>}
     {!form && <ScrollView horizontal style={styles.menuScroll} contentContainerStyle={styles.menu} accessibilityRole="tablist" accessibilityLabel="관리자 앱 메뉴">
-      {adminSections.map(section => {
-        const selected = pathname.replace(/\/$/, '') === section.path;
+      {adminTabs.map(section => {
+        const selected = adminTabSelected(pathname, section.key, section.path);
         return <Pressable key={section.key} accessibilityRole="tab" accessibilityState={{ selected, disabled: busy || logoutBusy }} disabled={busy || logoutBusy} onPress={() => navigate(section.path)} style={({ pressed }) => [styles.menuItem, selected && styles.selectedMenu, pressed && styles.pressed]}>
           <Text style={[styles.menuText, selected && styles.selectedMenuText]}>{section.label}</Text>
-          {section.key === 'approvals' && pendingCount > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{pendingCount}</Text></View>}
           {section.key === 'pauses' && (pendingPauseCount===null||pendingPauseCount>0) && <View style={styles.badge}><Text accessibilityLabel={`휴회 승인 대기 ${pendingPauseCount??'조회 중'}`} style={styles.badgeText}>{pendingPauseCount??'…'}</Text></View>}
         </Pressable>;
       })}

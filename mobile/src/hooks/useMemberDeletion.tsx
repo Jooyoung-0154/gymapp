@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import type { MemberSummary } from '../api/authApi';
+import { useNavigate } from '../navigation/router';
 import { useAdmin } from '../state/AdminContext';
 import { selectAdminMembers, type AdminMemberSection } from '../utils/adminNavigation';
 import { memberStyles as ui } from '../components/memberStyles';
@@ -16,6 +17,8 @@ function searchMembers(query: string, signal: AbortSignal) {
 
 export function useMemberDeletion(section: AdminMemberSection, query: string) {
   const {members,busy,loading,error,deleteMembers}=useAdmin();
+  const navigate=useNavigate();
+  const pendingCount=selectAdminMembers(members,'approvals','').length;
   const [filter,setFilter]=useState<'all'|'approved'|'inactive'>('all');
   const inactiveOnly=filter==='inactive';
   const [selected,setSelected]=useState<string[]>([]);
@@ -31,9 +34,9 @@ export function useMemberDeletion(section: AdminMemberSection, query: string) {
   function open(targets: MemberSummary[], inactive: boolean) {if(!busy&&targets.length)setConfirmation({targets, inactive});}
   async function confirm() {if(!confirmation||busy)return;if(await deleteMembers(confirmation.targets,confirmation.inactive)){setConfirmation(null);setSelected([]);}}
   const tools=section==='members'?<View style={{gap:12}}>
-    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{([{value:'approved',label:`승인 완료 (${loading?'—':selectAdminMembers(members,'memberships','').length})`},{value:'all',label:`전체 회원 (${loading?'—':members.length})`},{value:'inactive',label:`1년 이상 미등록 (${loading?'—':members.filter(member=>member.inactiveYear).length})`}] as const).map(item=><Pressable key={item.value} accessibilityRole="button" accessibilityState={{selected:filter===item.value}} disabled={busy} onPress={()=>setFilter(item.value)} style={[ui.secondary,{borderColor:filter===item.value?colors.primary:colors.border,backgroundColor:filter===item.value?colors.congestion:colors.card}]}><Text style={ui.secondaryText}>{item.label}</Text></Pressable>)}</View>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{([{value:'approved',label:`승인 완료 (${loading?'—':selectAdminMembers(members,'memberships','').length})`},{value:'all',label:`전체 회원 (${loading?'—':members.length})`},{value:'pending',label:`승인 대기 (${loading?'—':pendingCount})`},{value:'inactive',label:`1년 이상 미등록 (${loading?'—':members.filter(member=>member.inactiveYear).length})`}] as const).map(item=><Pressable key={item.value} accessibilityRole="button" accessibilityState={{selected:filter===item.value}} disabled={busy} onPress={()=>{if(item.value==='pending')navigate('/admin/approvals');else setFilter(item.value);}} style={[ui.secondary,{borderColor:filter===item.value?colors.primary:colors.border,backgroundColor:filter===item.value?colors.congestion:colors.card}]}><Text style={ui.secondaryText}>{item.label}</Text></Pressable>)}</View>
     {inactiveOnly&&<><Text style={ui.caption}>시설 이용권 만료 후 1년 경과 · 이용권 이력이 없으면 가입 후 1년</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Pressable accessibilityRole="button" disabled={busy||!eligible.length} onPress={()=>setSelected(eligible.slice(0,100).map(member=>member.accountId))} style={[ui.secondary,(busy||!eligible.length)&&ui.disabled]}><Text style={ui.secondaryText}>삭제 가능 회원 선택 (최대 100명)</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||!selected.length} onPress={()=>setSelected([])} style={ui.secondary}><Text style={ui.secondaryText}>선택 해제</Text></Pressable><Pressable accessibilityRole="button" disabled={busy||!selected.length} onPress={()=>open(visible.filter(member=>selected.includes(member.accountId)),true)} style={[ui.button,{backgroundColor:'#C62828'},(busy||!selected.length)&&ui.disabled]}><Text style={ui.buttonText}>선택 {selected.length}명 일괄 삭제</Text></Pressable></View></>}
-  </View>:null;
+  </View>:section==='approvals'?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>navigate('/admin/members')} style={[ui.secondary,{alignSelf:'flex-start'}]}><Text style={ui.secondaryText}>전체 회원으로 돌아가기</Text></Pressable>:null;
   function actions(member: MemberSummary, leading?: ReactNode) {
     if(section!=='members')return leading??null;
     const blocked=!!member.deletionBlockedReason;

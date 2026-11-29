@@ -5,19 +5,18 @@ import { Outlet, useLocation, useNavigate } from '../navigation/router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AdminProvider, useAdmin } from '../state/AdminContext';
 import { useAuth } from '../state/AuthContext';
-import { adminSections } from '../utils/adminNavigation';
+import { adminTabs, adminTabSelected } from '../utils/adminNavigation';
 import { colors, fonts } from '../theme/warmWellness';
 
 export function AdminLayout() { return <AdminProvider><AdminShell /></AdminProvider>; }
 function AdminShell() {
   const { account, logout } = useAuth();
-  const { members, busy, error, notice, pendingPauseCount } = useAdmin();
+  const { busy, error, notice, pendingPauseCount } = useAdmin();
   const location = useLocation();
   const navigate = useNavigate();
   const insets = useSafeAreaInsets();
   const [logoutError, setLogoutError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
-  const pendingCount = members.filter(member => member.status === 'PENDING' && member.accountStatus === 'PENDING').length;
   async function signOut() {
     if (loggingOut || busy) return;
     setLoggingOut(true); setLogoutError('');
@@ -39,11 +38,10 @@ function AdminShell() {
       </View>
     </View>
     <ScrollView horizontal style={styles.navigation} contentContainerStyle={styles.navContent} accessibilityLabel="관리자 기능 메뉴">
-      {adminSections.map(section => {
-        const selected = location.pathname.replace(/\/$/, '') === section.path;
+      {adminTabs.map(section => {
+        const selected = adminTabSelected(location.pathname, section.key, section.path);
         return <Pressable key={section.key} accessibilityRole="link" accessibilityState={{ selected, disabled: busy }} disabled={busy} onPress={() => navigate(section.path)} style={({ pressed }) => [styles.navItem, selected && styles.navSelected, pressed && styles.pressed]}>
           <Text style={[styles.navLabel, selected && styles.navSelectedLabel]}>{section.label}</Text>
-          {section.key === 'approvals' && <Text style={[styles.count, selected && styles.selectedCount]}>{pendingCount}</Text>}
           {section.key === 'pauses' && <Text accessibilityLabel={`휴회 승인 대기 ${pendingPauseCount??'조회 중'}`} style={[styles.count, selected && styles.selectedCount]}>{pendingPauseCount??'…'}</Text>}
         </Pressable>;
       })}

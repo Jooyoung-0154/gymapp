@@ -13,9 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 class StreakService {
     private final JdbcTemplate db;
     private final Clock clock;
+    private final NotificationService notifications;
     @org.springframework.beans.factory.annotation.Autowired
-    StreakService(JdbcTemplate db) { this(db, Clock.system(CheckinRules.SEOUL)); }
-    StreakService(JdbcTemplate db, Clock clock) { this.db=db; this.clock=clock; }
+    StreakService(JdbcTemplate db, NotificationService notifications) { this(db, Clock.system(CheckinRules.SEOUL), notifications); }
+    StreakService(JdbcTemplate db, Clock clock, NotificationService notifications) { this.db=db; this.clock=clock; this.notifications=notifications; }
 
     @Transactional
     public Map<String,Object> summary(AuthService.Actor actor) {
@@ -87,6 +88,7 @@ class StreakService {
         return !overnight;
     }
 
+    // [기능] 10일 출석 보상·이용권 연장·본인 알림을 같은 트랜잭션으로 저장합니다.
     private void award(String memberId,Map<String,Object> pass,Long evaluation,String operation) {
         // 갱신 계약도 같은 일수만큼 밀어 중복 기간을 만들지 않는다. 같은 트랜잭션의 끝에서 겹침을 검사한다.
         db.execute("SET CONSTRAINTS gym.memberships_no_overlap DEFERRED");
@@ -102,6 +104,9 @@ class StreakService {
         }
         adjustment(pass,memberId,"REWARD",id,operation+":extend",0);
         db.update("UPDATE gym.memberships SET current_expires_on=current_expires_on+1,version=version+1 WHERE id=?",pass.get("id"));
+        // [정의] 보상 지급 ID를 사건 키로 사용해 서로 다른 보상은 구분하고 동일 보상 알림은 중복 저장하지 않습니다.
+        // [처리 흐름] 저장 실패 시 보상·연장도 함께 취소되며, 커밋 뒤 기존 DB 트리거가 SSE 변경 신호를 전달합니다.
+        notifications.member(memberId,"REWARD","reward-awarded:"+id,"10일 연속 출석으로 이용일 1일이 추가됐어요.");
     }
     private void adjustment(Map<String,Object> pass,String memberId,String kind,Long award,String operation,int shift) {
         LocalDate start=date(pass.get("starts_on")),end=date(pass.get("current_expires_on"));

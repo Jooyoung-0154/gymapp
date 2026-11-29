@@ -7,6 +7,7 @@ import { ApiError } from '../api/authApi';
 import { useAuth } from '../state/AuthContext';
 import { adminOperationsStyles as ui } from '../components/adminOperationsStyles';
 import { colors } from '../theme/warmWellness';
+import { PostPanel } from '../components/PostPanel';
 import { InfoTip } from '../components/InfoTip';
 import { bulkFacilityHours, validFacilityHours, commonFacilityHours } from '../utils/facilityHours';
 const days = ['월요일','화요일','수요일','목요일','금요일','토요일','일요일'];
@@ -72,5 +73,6 @@ export function AdminFacilitySettingsScreen() {
     </>}
     {!!error && <><Text accessibilityRole="alert" style={ui.error}>{error}</Text><Pressable accessibilityRole="button" disabled={busy || loading} onPress={() => void load()} style={ui.button}><Text style={ui.buttonText}>설정 다시 불러오기</Text></Pressable></>}
     {!!notice && <Text accessibilityLiveRegion="polite" style={ui.body}>{notice}</Text>}
+    <View style={{borderTopWidth:1,borderTopColor:colors.border,paddingTop:24,marginTop:12}}><PostPanel admin /></View>
   </ScrollView>;
 }

@@ -1,3 +1,4 @@
+import {WithdrawalReceiptScreen} from './src/components/WithdrawalPanel';
 import {NotificationPage} from './src/components/NotificationInboxPanel';
 import { PostPanel } from './src/components/PostPanel';
 import { ScrollView as PostScroll } from 'react-native';
@@ -22,7 +23,6 @@ import { AdminLayout } from './src/screens/AdminLayout';
 import { AdminMembersScreen } from './src/screens/AdminMembersScreen';
 import { adminSections } from './src/utils/adminNavigation';
 import { EntryQrScreen } from './src/screens/EntryQrScreen';
-import { AdminCheckinScreen } from './src/screens/AdminCheckinScreen';
 import { AdminFacilitySettingsScreen } from './src/screens/AdminFacilitySettingsScreen';
 
 // [기능] App 함수: 글꼴 로딩이 끝나면 인증 제공자를 연결합니다. 웹의 넓은 화면에서는 휴대폰 크기 프레임을 사용합니다.
@@ -65,8 +65,9 @@ const styles = StyleSheet.create({
 
 // [기능] AuthenticatedApp 함수: 세션 확인 중에는 로딩을 표시하고, 계정 유무에 따라 회원 탭과 로그인 화면을 나눕니다.
 function AuthenticatedApp({ desktop }: { desktop: boolean }) {
-  const { account, checking } = useAuth();
+  const { account, checking, withdrawalReceipt } = useAuth();
   if (checking) return <View style={styles.loading}><ActivityIndicator color={colors.primary} accessibilityLabel="로그인 확인 중" /></View>;
+  if(!account&&withdrawalReceipt)return <WithdrawalReceiptScreen/>;
   const destination = accountDestination(account);
   if (destination === 'nickname') return <AccountSetupScreen />;
   if (destination === 'login') return <LoginScreen />;
@@ -79,7 +80,7 @@ function AuthenticatedApp({ desktop }: { desktop: boolean }) {
     <Route path="/entry-qr" element={account?.roles.includes('MEMBER') ? <EntryQrScreen /> : <Navigate to="/" replace />} />
     <Route path="/admin" element={<OperatorGate account={account} fallback={<Navigate to="/" replace />}><AdminLayout /></OperatorGate>}>
       <Route index element={<Navigate to="members" replace />} />
-      {adminSections.map(section => <Route key={section.key} path={section.segment} element={section.key === 'posts' ? <PostScroll contentContainerStyle={{padding:24,gap:18}}><PostPanel admin /></PostScroll> : section.key === 'pauses' ? <AdminPauseScreen /> : section.key === 'pt' ? <AdminPtScreen /> : section.key === 'checkin' ? <AdminCheckinScreen /> : section.key === 'settings' ? <AdminFacilitySettingsScreen /> : <AdminMembersScreen key={section.key} section={section.key} />} />)}
+      {adminSections.map(section => <Route key={section.key} path={section.segment} element={section.key === 'posts' ? <Navigate to="/admin/settings" replace /> : section.key === 'checkin' ? <Navigate to="/admin/members" replace /> : section.key === 'pauses' ? <AdminPauseScreen /> : section.key === 'pt' ? <AdminPtScreen /> : section.key === 'settings' ? <AdminFacilitySettingsScreen /> : <AdminMembersScreen key={section.key} section={section.key} />} />)}
       <Route path="*" element={<Navigate to="/admin/members" replace />} />
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />

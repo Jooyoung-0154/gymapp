@@ -43,7 +43,7 @@ class WebSecurity {
                 .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 .requestMatchers("/api/v1/trainer/**").hasRole("TRAINER")
                 .requestMatchers("/api/v1/admin/**","/api/v1/auth/reauthenticate").hasRole("OPERATOR")
-                .requestMatchers("/api/v1/me/pauses","/api/v1/me/pauses/**","/api/v1/me/facility-status","/api/v1/me/pt","/api/v1/me/bookings","/api/v1/me/bookings/**","/api/v1/me/attendance","/api/v1/me/streak","/api/v1/me/qr","/api/v1/me/qr/**").hasRole("MEMBER")
+                .requestMatchers("/api/v1/me/deletion-requests","/api/v1/me/deletion-requests/**","/api/v1/me/password","/api/v1/me/pauses","/api/v1/me/pauses/**","/api/v1/me/facility-status","/api/v1/me/pt","/api/v1/me/bookings","/api/v1/me/bookings/**","/api/v1/me/attendance","/api/v1/me/streak","/api/v1/me/qr","/api/v1/me/qr/**").hasRole("MEMBER")
                 .requestMatchers("/api/v1/posts","/api/v1/posts/**","/api/v1/occupancy").authenticated()
                 .requestMatchers("/api/v1/me/notifications","/api/v1/me/notifications/**","/api/v1/me/notification-preferences","/api/v1/me","/api/v1/me/membership","/api/v1/me/nickname","/api/v1/auth/logout").authenticated()
                 .requestMatchers("/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/mfa/verify","/api/v1/auth/code/consume","/api/v1/auth/csrf").permitAll()

@@ -6,7 +6,7 @@ import { useAuth } from '../state/AuthContext';
 import { colors, fonts } from '../theme/warmWellness';
 
 export function LoginScreen() {
-  const { login, error: connectionError, restore } = useAuth();
+  const { login, error: connectionError, notice: accountNotice, restore } = useAuth();
   const [registering, setRegistering] = useState(false);
   const [notice, setNotice] = useState('');
   const [phone, setPhone] = useState('');
@@ -35,7 +35,7 @@ export function LoginScreen() {
         <Text style={styles.label}>{registering ? '비밀번호 (12~128자)' : '비밀번호'}</Text>
         <TextInput accessibilityLabel="비밀번호" style={styles.input} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="current-password" maxLength={256} editable={!busy} onSubmitEditing={() => void submit()} />
 
-        {!!notice && <Text style={styles.caption}>{notice}</Text>}
+        {!!(notice || accountNotice) && <Text accessibilityLiveRegion="polite" style={styles.caption}>{notice || accountNotice}</Text>}
         {!!(error || connectionError) && <Text accessibilityRole="alert" style={styles.error}>{error || connectionError}</Text>}
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void submit()} style={[styles.button, busy && { opacity: 0.6 }]}>
           {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.buttonText}>{registering ? '계정 생성 및 승인 요청' : '로그인'}</Text>}

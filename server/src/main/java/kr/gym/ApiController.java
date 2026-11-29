@@ -35,6 +35,7 @@ class ApiController {
     @GetMapping("/trainer/lessons") ResponseEntity<?> trainerLessons(Authentication auth){return response(AuthService.Reply.ok(service.trainerLessons((AuthService.Actor)auth.getPrincipal())));}
     @GetMapping("/admin/pt/assignment") ResponseEntity<?> ptAssignment(Authentication auth,@RequestParam String accountId){return response(AuthService.Reply.ok(ptAdmin.assignment((AuthService.Actor)auth.getPrincipal(),accountId)));}
     @GetMapping("/me/pauses") ResponseEntity<?> pauses(Authentication auth){return response(AuthService.Reply.ok(service.pauses((AuthService.Actor)auth.getPrincipal())));}
+    @GetMapping("/me/deletion-requests/preview") ResponseEntity<?> withdrawalPreview(Authentication auth){return response(AuthService.Reply.ok(service.withdrawalPreview((AuthService.Actor)auth.getPrincipal())));}
     @GetMapping("/admin/pauses") ResponseEntity<?> adminPauses(Authentication auth){return response(AuthService.Reply.ok(service.adminPauses((AuthService.Actor)auth.getPrincipal())));}
     @GetMapping("/me/pt") ResponseEntity<?> pt(Authentication auth,@RequestParam String month) { return response(AuthService.Reply.ok(bookings.summary((AuthService.Actor)auth.getPrincipal(),month))); }
     @GetMapping("/admin/pt/schedule-dates") ResponseEntity<?> ptScheduleDates(Authentication auth,@RequestParam String trainerId,@RequestParam String month) {return response(AuthService.Reply.ok(ptAdmin.scheduleDates((AuthService.Actor)auth.getPrincipal(),trainerId,month)));}
@@ -53,7 +54,7 @@ class ApiController {
     @GetMapping("/admin/facility-settings") ResponseEntity<?> facilitySettings(){return response(facility.settings());}
     @GetMapping("/me/qr/{credentialId}") ResponseEntity<?> qrStatus(Authentication auth,@PathVariable String credentialId){return response(checkin.status((AuthService.Actor)auth.getPrincipal(),credentialId));}
     // [기능] ApiController.command 메서드: 변경 요청을 공통 진입점에서 읽고 업무 경로에 맞는 서비스 함수를 호출합니다.
-    @PostMapping({"/trainer/lessons/{id}/journal","/admin/pt/assignment","/admin/pauses/approve-batch","/me/pauses","/me/pauses/{id}/cancel","/admin/pauses/{id}/decision","/me/bookings","/me/bookings/{id}/move","/me/bookings/{id}/cancel","/admin/pt/trainers","/admin/pt/passes","/admin/pt/slots","/admin/pt/schedule","/admin/pt/schedule-date","/auth/register","/me/nickname","/auth/login","/auth/mfa/verify","/auth/code/consume","/auth/logout","/auth/reauthenticate","/admin/members","/admin/members/delete","/admin/accounts/{id}/status","/admin/accounts/{id}/codes","/admin/accounts/{id}/membership","/me/qr","/admin/checkin-devices","/admin/checkins","/admin/facility-settings"})
+    @PostMapping({"/trainer/lessons/{id}/journal","/admin/pt/assignment","/admin/pauses/approve-batch","/admin/pauses/delete-processed","/me/pauses","/me/pauses/{id}/cancel","/admin/pauses/{id}/decision","/me/bookings","/me/bookings/{id}/move","/me/bookings/{id}/cancel","/admin/pt/trainers","/admin/pt/passes","/admin/pt/slots","/admin/pt/schedule","/admin/pt/schedule-date","/auth/register","/me/nickname","/me/password","/me/deletion-requests","/auth/login","/auth/mfa/verify","/auth/code/consume","/auth/logout","/auth/reauthenticate","/admin/members","/admin/members/delete","/admin/accounts/{id}/status","/admin/accounts/{id}/codes","/admin/accounts/{id}/membership","/me/qr","/admin/checkin-devices","/admin/checkins","/admin/facility-settings"})
     ResponseEntity<?> command(HttpServletRequest request,Authentication authentication,@PathVariable(required=false) String id) throws IOException {
         // [처리 흐름] ApiController.command의 bytes 본문 길이 검사: 본문은 8KB까지만 허용합니다. 한 바이트 더 읽어 한도 초과 여부를 판별합니다.
         int limit=bodyLimit(request.getRequestURI());
@@ -69,6 +70,7 @@ class ApiController {
         String target=id;
         return response(service.operation(scope,path,request.getHeader("Idempotency-Key"),body,()->switch(path){
             case "/admin/pauses/approve-batch" -> service.approvePauses(actor,body);
+            case "/admin/pauses/delete-processed" -> service.deleteProcessedPauses(actor,body);
             case "/admin/pt/assignment" -> ptAdmin.assign(actor,body);
             case "/me/pauses" -> service.requestPause(actor,body);
             case "/me/bookings" -> bookings.create(actor,body,request.getHeader("Idempotency-Key"));
@@ -79,6 +81,8 @@ class ApiController {
             case "/admin/pt/slots" -> ptAdmin.publish(actor,body);
             case "/auth/register" -> service.requestRegistration(body);
             case "/me/nickname" -> service.setNickname(actor,body);
+            case "/me/password" -> service.changePassword(actor,body);
+            case "/me/deletion-requests" -> service.requestWithdrawal(actor,body);
             case "/auth/login" -> service.login(body,source);
             case "/auth/mfa/verify" -> service.verifyMfa(body,source);
             case "/auth/code/consume" -> service.consumeCode(body);

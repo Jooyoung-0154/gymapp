@@ -237,6 +237,43 @@ class BookingFlowTest {
         var reply=auth.operation("account:"+operator.id(),"/admin/pauses/approve-batch",key,body,()->auth.approvePauses(operator,body));assertThat(reply.status()).isEqualTo(422);
         assertThat(db.queryForObject("SELECT status FROM gym.pause_requests WHERE id=?::bigint",String.class,a)).isEqualTo("REQUESTED");assertThat(db.queryForObject("SELECT current_expires_on FROM gym.memberships WHERE id=?::bigint",java.sql.Date.class,pass).toLocalDate()).isEqualTo(expiry);
     }
+    // [기능] 관리자 삭제가 새 조회에서도 유지되고 회원 이력·한도·승인 연장을 바꾸지 않는지 확인합니다.
+    @Test void pauseDeletionPreservesMemberHistoryQuotaAndExtension() {
+        var today=LocalDate.now(CheckinRules.SEOUL);var expiry=today.plusDays(60);
+        String pass=auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",expiry.toString())).data().get("membershipId").toString();
+        String id=auth.requestPause(user,Map.of("from",date.toString(),"until",date.toString())).data().get("id").toString();
+        auth.decidePause(operator,id,Map.of("version",1,"decision","APPROVE"));
+        var before=auth.pauses(user);var target=Map.<String,Object>of("targets",List.of(Map.of("id",id,"version",2)));
+        assertThat(auth.deleteProcessedPauses(operator,target).data().get("deletedCount")).isEqualTo(1);
+        assertThat((List<?>)auth.adminPauses(operator).get("requests")).isEmpty();
+        assertThat((List<?>)auth.adminPauses(operator).get("requests")).isEmpty();
+        var after=auth.pauses(user);assertThat((List<?>)after.get("requests")).hasSize(1);
+        assertThat(after.get("usedDays")).isEqualTo(before.get("usedDays"));assertThat(after.get("usageByYear")).isEqualTo(before.get("usageByYear"));
+        assertThat(db.queryForObject("SELECT current_expires_on FROM gym.memberships WHERE id=?::bigint",java.sql.Date.class,pass).toLocalDate()).isEqualTo(expiry.plusDays(1));
+        String pending=auth.requestPause(user,Map.of("from",date.plusDays(2).toString(),"until",date.plusDays(2).toString())).data().get("id").toString();
+        var requests=(List<?>)auth.adminPauses(operator).get("requests");assertThat(requests).hasSize(1);
+        var visible=(Map<?,?>)requests.getFirst();assertThat(visible.get("id")).isEqualTo(pending);
+        assertThat((List<?>)visible.get("annualUsage")).anySatisfy(value->assertThat(((Map<?,?>)value).get("approvedDays")).isEqualTo(1));
+    }
+    @Test void pauseDeletionRejectsPendingAndMemberRequests() {
+        var today=LocalDate.now(CheckinRules.SEOUL);
+        auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",today.plusDays(60).toString()));
+        String id=auth.requestPause(user,Map.of("from",date.toString(),"until",date.toString())).data().get("id").toString();
+        var body=Map.<String,Object>of("targets",List.of(Map.of("id",id,"version",1)));
+        assertThatThrownBy(()->auth.deleteProcessedPauses(user,body)).isInstanceOfSatisfying(ApiError.class,e->assertThat(e.status).isEqualTo(403));
+        assertThatThrownBy(()->auth.deleteProcessedPauses(operator,body)).isInstanceOfSatisfying(ApiError.class,e->assertThat(e.code).isEqualTo("PAUSE_CHANGED"));
+        assertThat(db.queryForObject("SELECT admin_deleted_at FROM gym.pause_requests WHERE id=?::bigint",java.sql.Timestamp.class,id)).isNull();
+    }
+    @Test void pauseDeletionChecksEveryVersionBeforeChangingAnyRequest() {
+        var today=LocalDate.now(CheckinRules.SEOUL);
+        auth.registerMembership(operator,user.id(),Map.of("startsOn",today.toString(),"expiresOn",today.plusDays(60).toString()));
+        String a=auth.requestPause(user,Map.of("from",date.toString(),"until",date.toString())).data().get("id").toString();
+        String b=auth.requestPause(user,Map.of("from",date.plusDays(2).toString(),"until",date.plusDays(2).toString())).data().get("id").toString();
+        auth.decidePause(operator,a,Map.of("version",1,"decision","REJECT"));auth.decidePause(operator,b,Map.of("version",1,"decision","REJECT"));
+        var body=Map.<String,Object>of("targets",List.of(Map.of("id",a,"version",2),Map.of("id",b,"version",1)));
+        assertThatThrownBy(()->auth.deleteProcessedPauses(operator,body)).isInstanceOfSatisfying(ApiError.class,e->assertThat(e.code).isEqualTo("PAUSE_CHANGED"));
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.pause_requests WHERE member_id=?::bigint AND admin_deleted_at IS NOT NULL",Integer.class,member)).isZero();
+    }
     String pastLesson() {
         String original=create(slot1).get("id").toString();Instant start=Instant.now().atZone(CheckinRules.SEOUL).withMinute(0).withSecond(0).withNano(0).minusHours(2).toInstant(),end=start.plusSeconds(3600);
         Long slot=db.queryForObject("INSERT INTO gym.trainer_slots(trainer_id,starts_at,ends_at,status,created_by) VALUES(?::bigint,?,?,'PUBLISHED',?::bigint) RETURNING id",Long.class,trainer,BookingService.ts(start),BookingService.ts(end),operator.id());

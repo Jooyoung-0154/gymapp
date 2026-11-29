@@ -11,6 +11,13 @@ export const adminSections = [
   { key: 'posts', segment: 'posts', path: '/admin/posts', label: '공지사항', description: '공지사항을 작성하고 게시하세요.' },
   { key: 'settings', segment: 'settings', path: '/admin/settings', label: '운영 설정', description: '운영시간과 혼잡도 인원을 설정하세요.' },
 ] as const;
+// [정의] 경로 정보는 유지하고 상단에는 독립 업무만 표시합니다. 가입 승인은 회원 관리, 공지는 운영 설정에서 엽니다.
+export const adminTabs = adminSections.filter(section => !(['approvals', 'posts', 'checkin'] as string[]).includes(section.key));
+// [기능] 하위 화면에서도 소속된 상단 탭을 선택 상태로 표시합니다.
+export function adminTabSelected(pathname: string, key: string, path: string) {
+  const current = pathname.replace(/\/$/, '');
+  return current === path || (key === 'members' && current === '/admin/approvals') || (key === 'settings' && current === '/admin/posts');
+}
 export type AdminSection = typeof adminSections[number]['key'];
 export type AdminMemberSection = 'members' | 'approvals' | 'memberships';
 // [기능] 앱의 이용권 입력 화면에서 뒤로가면 회원 목록으로, 관리자 목록에서 뒤로가면 회원앱으로 이동합니다.

@@ -1,5 +1,8 @@
 import type { PreviewBooking } from "../utils/bookingPreview";
-// [정의] 게시 상태와 조회 버전은 서버가 관리하며 회원은 게시된 소식만 받습니다.
+// [정의] 탈퇴 전 이용 현황과 인증 회수 후 표시할 개인정보 없는 접수증입니다.
+export type WithdrawalPreview = {version:number;facilityDays:number;ptRemaining:number;ptHeld:number;bookings:number;pendingPauses:number};
+export type WithdrawalReceipt = {requestId:string;requestedAt:string;status:'BLOCKED_ACCESS'};
+// [정의] 게시 상태와 조회 버전은 서버가 관리하며 회원은 게시된 공지사항을 받습니다.
 export type GymPost = {id: string; type: 'NOTICE'|'TIP';title: string;body: string;status: 'DRAFT'|'PUBLISHED'|'UNPUBLISHED';pinned: boolean;version: number;date: string;videoLinks: string[];images: {id: string;position: number}[]};
 export type InboxItem = {id:string;title:string;body:string;type:string;date:string;read:boolean};
 export type Inbox = {items:InboxItem[];nextCursor:string;unread:number};
@@ -152,6 +155,9 @@ export function createAuthApi(
     }
   }
   return {
+    withdrawalPreview: () => request<WithdrawalPreview>('/me/deletion-requests/preview'),
+    requestWithdrawal: (currentPassword:string, version:number, key?:string) => request<WithdrawalReceipt>('/me/deletion-requests',{currentPassword,version,confirmed:true,settlementAcknowledged:true},key),
+    changePassword: (currentPassword: string, newPassword: string, key?: string) => request<{changed: boolean}>('/me/password',{currentPassword,newPassword},key),
     notifications: (before='') => request<Inbox>('/me/notifications?'+new URLSearchParams({before})),
     readNotification: (id:string) => request('/me/notifications/'+encodeURIComponent(id)+'/read',{}),
     notificationPreferences: () => request<NotificationPreferences>('/me/notification-preferences'),
@@ -234,6 +240,7 @@ export function createAuthApi(
     requestPause: (from: string, until: string, key?: string) => request("/me/pauses",{from,until},key),
     cancelPause: (id: string, version: number) => request("/me/pauses/"+id+"/cancel",{version}),
     adminPauses: () => request<{requests: PauseRequest[]}>("/admin/pauses"),
+    deleteProcessedPauses: (targets: {id: string; version: number}[], key?: string) => request<{deletedCount: number}>("/admin/pauses/delete-processed",{targets},key),
     approvePauses: (targets: {id: string; version: number}[], key?: string) => request<{approvedCount: number; extendedDays: number; cancelledBookings: number}>("/admin/pauses/approve-batch",{targets},key),
     decidePause: (id: string, version: number, decision: 'APPROVE'|'REJECT', reason = '') => request<{extendedDays?: number; cancelledBookings?: number}>("/admin/pauses/"+id+"/decision",{version,decision,reason}),
     occupancy: () => request<Occupancy>("/occupancy"),
