@@ -1,4 +1,23 @@
 import type { PreviewBooking } from "../utils/bookingPreview";
+// [정의] 운영 현황은 서버 집계와 각 8건 이하의 미리보기로 구성합니다.
+export type DashboardPerson={accountId:string;name:string;phone:string};
+export type AdminDashboard={
+ today:string;asOf:string;expiryUntil:string;lowPtThreshold:number;previewLimit:number;
+ counts:{attendance:number;lessons:number;upcomingLessons:number;approvals:number;pauses:number;expiring:number;lowPt:number};
+ expiringMembers:(DashboardPerson&{expiresOn:string})[];
+ lowPtMembers:(DashboardPerson&{remaining:number;held:number;available:number})[];
+ lessons:(DashboardPerson&{id:string;startsAt:string;endsAt:string;trainerName:string;status:'UPCOMING'|'IN_PROGRESS'|'ENDED'})[];
+};
+// [정의] 관리자 현황은 접수번호·처리 단계·시각만 포함하며 개인정보 원문/키는 포함하지 않습니다.
+export type AdminDeletionRequest = {
+ id:string;stage:'RECEIVED'|'SETTLEMENT'|'REVIEW'|'FAILED'|'LIVE_PURGED'|'PURGING'|'VERIFY_REQUIRED'|'COMPLETED';
+ requestedAt:string;targetCompleteAt:string;completedAt:string|null;serviceDeletedAt:string|null;overdue:boolean;attempts:number;
+ reason:string;responsible:'DESK'|'WORKER'|'BACKUP'|'LOCAL'|'ADMIN';
+ completionScope:''|'LOCAL_PRACTICE_NO_BACKUPS';localVerifiedAt:string|null;
+ retention:{mode:string;status:string;until:string|null};
+ resources:{kind:'ATTENDANCE'|'JOURNALS'|'CONTRACTS'|'PROFILE'|'AUTH_AND_NOTIFICATIONS';liveDone:boolean;backupDone:boolean}[];
+};
+export type AdminDeletionPage = {items:AdminDeletionRequest[];nextCursor:string;summary:{total:number;pending:number;completed:number}};
 // [정의] 탈퇴 전 이용 현황과 인증 회수 후 표시할 개인정보 없는 접수증입니다.
 export type WithdrawalPreview = {version:number;facilityDays:number;ptRemaining:number;ptHeld:number;bookings:number;pendingPauses:number};
 export type WithdrawalReceipt = {requestId:string;requestedAt:string;status:'BLOCKED_ACCESS'};
@@ -155,6 +174,8 @@ export function createAuthApi(
     }
   }
   return {
+    adminDeletionRequests: (before='',openOnly=true,signal?:AbortSignal) => request<AdminDeletionPage>('/admin/deletion-requests?'+new URLSearchParams({before,openOnly:String(openOnly)}),undefined,undefined,signal),
+    adminDeletionRequest: (id:string,signal?:AbortSignal) => request<AdminDeletionRequest>('/admin/deletion-requests/'+encodeURIComponent(id),undefined,undefined,signal),
     withdrawalPreview: () => request<WithdrawalPreview>('/me/deletion-requests/preview'),
     requestWithdrawal: (currentPassword:string, version:number, key?:string) => request<WithdrawalReceipt>('/me/deletion-requests',{currentPassword,version,confirmed:true,settlementAcknowledged:true},key),
     changePassword: (currentPassword: string, newPassword: string, key?: string) => request<{changed: boolean}>('/me/password',{currentPassword,newPassword},key),
@@ -162,6 +183,7 @@ export function createAuthApi(
     readNotification: (id:string) => request('/me/notifications/'+encodeURIComponent(id)+'/read',{}),
     notificationPreferences: () => request<NotificationPreferences>('/me/notification-preferences'),
     saveNotificationPreferences: (value:NotificationPreferences,key:string) => request<NotificationPreferences>('/me/notification-preferences',value,key),
+    adminDashboard: (signal?:AbortSignal) => request<AdminDashboard>("/admin/dashboard",undefined,undefined,signal),
     pt: (month: string) =>
       request<PtSummary>("/me/pt?month=" + encodeURIComponent(month)),
     book: (slotId: string, key: string) =>
@@ -200,7 +222,7 @@ export function createAuthApi(
       accountId: string;
       trainerId: string;
       credits: number;
-    }) => request("/admin/pt/passes", body),
+    }, key?:string) => request("/admin/pt/passes", body, key),
     publishPtSlot: (trainerId: string, date: string, time: string) =>
       request("/admin/pt/slots", { trainerId, date, time }),
     me: () => request<Account>("/me"),
@@ -264,12 +286,12 @@ export function createAuthApi(
         expiresOn,
       }),
     approve: (member: MemberSummary) =>
-      request("/admin/accounts/" + member.accountId + "/status", {
+      request<{accountId:string;status:string;accountStatus:string;version:number}>("/admin/accounts/" + member.accountId + "/status", {
         status: "ACTIVE",
         expectedVersion: member.version,
       }),
     reject: (member: MemberSummary) =>
-      request("/admin/accounts/" + member.accountId + "/status", {
+      request<{accountId:string;status:string;accountStatus:string;version:number}>("/admin/accounts/" + member.accountId + "/status", {
         status: "REJECTED",
         expectedVersion: member.version,
       }),

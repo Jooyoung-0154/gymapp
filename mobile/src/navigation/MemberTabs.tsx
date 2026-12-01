@@ -37,7 +37,7 @@ function MemberTabContent({ desktopPreview }: { desktopPreview: boolean }) {
   const insets = useSafeAreaInsets();
   const openBookings = () => { setBookingSection('mine'); setActiveTab('booking'); };
   // [기능] 운영자의 관리자 메뉴는 별도 관리자 경로로 이동합니다.
-  const openMy = () => { if (operator) navigate('/admin/members'); else setActiveTab('my'); };
+  const openMy = () => { if (operator) navigate('/admin'); else setActiveTab('my'); };
 
   // [처리 흐름] useEffect 콜백 처리: 안드로이드 뒤로가기는 다른 탭에서 홈으로 이동시킵니다. 탭 변경·해제 시 기존 이벤트 구독을 제거합니다.
   useEffect(() => {

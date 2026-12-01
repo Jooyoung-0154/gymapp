@@ -59,11 +59,10 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   }, []);
   async function decideRegistration(member: MemberSummary, approved: boolean) {
     return run(async () => {
-      const status = approved ? 'ACTIVE' : 'REJECTED';
-      await (approved ? authApi.approve(member) : authApi.reject(member));
+      const result=await (approved ? authApi.approve(member) : authApi.reject(member));
       if (mounted.current) {
-        setMembers(current => current.map(item => item.accountId === member.accountId ? { ...item, status, accountStatus: status, version: item.version + 1 } : item));
-        setNotice(approved ? '회원을 승인했습니다. 회원이 로그인하면 닉네임을 설정할 수 있습니다.' : '가입 신청을 거절했습니다.');
+        setMembers(current => current.map(item => item.accountId === member.accountId ? { ...item, status:result.status, accountStatus:result.accountStatus, version:result.version } : item));
+        setNotice(!approved?'가입 신청을 거절했습니다.':result.accountStatus==='ACTIVE'?'회원을 승인했습니다. 회원이 로그인하면 닉네임을 설정할 수 있습니다.':'회원을 승인했습니다. 활성화 코드로 계정을 활성화한 후 로그인할 수 있습니다.');
       }
     });
   }

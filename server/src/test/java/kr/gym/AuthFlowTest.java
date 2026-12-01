@@ -120,6 +120,175 @@ class AuthFlowTest {
         Cookie second=session(postJson("/auth/login",Map.of("phone",otherPhone,"password",password),null));
         assertThat(data(mvc.perform(get("/api/v1/me/membership").param("accountId",accountId).cookie(second)).andReturn()).path("registered").asBoolean()).isFalse();
     }
+    // [목적] 가입부터 시설/PT 등록·담당 연결·시간 공개·예약/취소까지 같은 회원의 실제 API 흐름을 확인합니다.
+    // [정의] 가상 회원/운영자와 날짜에 맞춘 슬롯만 사용하며 폐기용 DB 밖에서는 실행하지 않습니다.
+    // [기능] 승인 전 차단, 본인 권한, 예약 시 확보/종료 후 차감 원칙, 취소 후 추가 예약을 대조합니다.
+    @Test void selfRegistrationThroughMembershipAndBookingJourney() throws Exception {
+        Cookie admin=operator();
+        String memberPhone="010"+String.format("%08d",new java.security.SecureRandom().nextInt(100000000));
+        var credentials=Map.<String,Object>of("phone",memberPhone,"password",password);
+        var signup=postJson("/auth/register",credentials,null);
+        assertThat(signup.getResponse().getStatus()).isEqualTo(201);
+        assertThat(data(signup).path("approvalPending").asBoolean()).isTrue();
+        var pendingLogin=postJson("/auth/login",credentials,null);
+        assertThat(data(pendingLogin).path("approvalPending").asBoolean()).isTrue();
+        assertThat(pendingLogin.getResponse().getHeaders("Set-Cookie")).noneMatch(h->h.startsWith("GYM_SESSION="));
+        var found=data(mvc.perform(get("/api/v1/admin/members").param("q",memberPhone).cookie(admin)).andReturn()).path("items");
+        assertThat(found.size()).isEqualTo(1);
+        var member=found.get(0);String account=member.path("accountId").asText();
+        var today=java.time.LocalDate.now(CheckinRules.SEOUL);
+        var dates=Map.<String,Object>of("startsOn",today.toString(),"expiresOn",today.plusDays(30).toString());
+        String membershipPath="/admin/accounts/"+account+"/membership";
+        assertThat(postJson(membershipPath,dates,admin).getResponse().getStatus()).isEqualTo(409);
+        approve(admin,member);
+        var login=postJson("/auth/login",credentials,null);
+        assertThat(login.getResponse().getStatus()).isEqualTo(200);Cookie user=session(login);
+        assertThat(postJson("/me/nickname",Map.of("nickname","통합흐름회원"),user).getResponse().getStatus()).isEqualTo(200);
+        assertThat(data(mvc.perform(get("/api/v1/me/membership").cookie(user)).andReturn()).path("registered").asBoolean()).isFalse();
+        assertThat(postJson(membershipPath,dates,user).getResponse().getStatus()).isEqualTo(403);
+        assertThat(postJson(membershipPath,dates,admin).getResponse().getStatus()).isEqualTo(201);
+        var membership=data(mvc.perform(get("/api/v1/me/membership").cookie(user)).andReturn());
+        assertThat(membership.path("registered").asBoolean()).isTrue();
+        assertThat(membership.path("expiresOn").asText()).isEqualTo(today.plusDays(30).toString());
+
+        // [처리 흐름] 별도 승인된 트레이너 계정, 운영시간, 담당 및 횟수를 실제 관리자 API로 준비합니다.
+        var trainerAccount=register(admin,"010"+String.format("%08d",new java.security.SecureRandom().nextInt(100000000)));
+        approve(admin,trainerAccount);
+        var trainerCode=code(admin,trainerAccount);
+        assertThat(postJson("/auth/code/consume",Map.of("challengeId",trainerCode.path("challengeId").asText(),"code",trainerCode.path("code").asText(),"newPassword",password),null).getResponse().getStatus()).isEqualTo(200);
+        var trainerReply=postJson("/admin/pt/trainers",Map.of("accountId",trainerAccount.path("accountId").asText()),admin);
+        assertThat(trainerReply.getResponse().getStatus()).isEqualTo(200);
+        String trainer=data(trainerReply).path("trainerId").asText();
+        var hours=new ArrayList<Map<String,Object>>();
+        for(int day=1;day<=7;day++)hours.add(Map.of("weekday",day,"closed",false,"opensAt","00:00","closesAt","00:00","overnight",true));
+        assertThat(postJson("/admin/facility-settings",Map.of("name","TEST 통합 시설","normalFrom",10,"crowdedFrom",20,"hours",hours),admin).getResponse().getStatus()).isEqualTo(200);
+        var date=today.plusDays(2);String month=date.toString().substring(0,7);
+        var noPt=data(mvc.perform(get("/api/v1/me/pt").param("month",month).cookie(user)).andReturn());
+        assertThat(noPt.path("registered").asBoolean()).isFalse();
+        var grant=Map.<String,Object>of("accountId",account,"trainerId",trainer,"credits",2);
+        assertThat(postJson("/admin/pt/passes",grant,user).getResponse().getStatus()).isEqualTo(403);
+        String grantKey=UUID.randomUUID().toString();
+        var granted=postJson("/admin/pt/passes",grant,admin,grantKey);
+        assertThat(granted.getResponse().getStatus()).isEqualTo(200);
+        assertThat(data(postJson("/admin/pt/passes",grant,admin,grantKey))).isEqualTo(data(granted));
+        var weekly=new ArrayList<Map<String,Object>>();
+        for(int day=1;day<=7;day++)weekly.add(Map.of("weekday",day,"off",day!=date.getDayOfWeek().getValue(),"startsAt","11:00","endsAt","16:00","durationMinutes",60,"breaks",List.of(Map.of("startsAt","12:00","endsAt","13:00"),Map.of("startsAt","14:00","endsAt","15:00"))));
+        assertThat(postJson("/admin/pt/schedule",Map.of("trainerId",trainer,"days",weekly),admin).getResponse().getStatus()).isEqualTo(200);
+        var available=data(mvc.perform(get("/api/v1/me/pt").param("month",month).cookie(user)).andReturn());
+        var slotIds=new ArrayList<String>();var slotTimes=new ArrayList<String>();
+        for(var slot:available.path("slots"))if(slot.path("date").asText().equals(date.toString())){slotIds.add(slot.path("id").asText());slotTimes.add(slot.path("time").asText());}
+        assertThat(slotTimes).containsExactly("11:00","13:00","15:00");
+        assertThat(available.path("remaining").asInt()).isEqualTo(2);assertThat(available.path("held").asInt()).isZero();
+        assertThat(slotIds.size()).isEqualTo(3);
+        assertThat(available.path("trainerName").asText()).isEqualTo("TEST 회원");
+
+        // [처리 흐름] 예약 두 건은 실제 차감 없이 확보하고, 기한 내 취소 후 다른 시간을 다시 예약합니다.
+        String bookingKey=UUID.randomUUID().toString();
+        var first=postJson("/me/bookings",Map.of("slotId",slotIds.get(0)),user,bookingKey);
+        assertThat(first.getResponse().getStatus()).isEqualTo(200);
+        var booking=data(first).path("booking");
+        assertThat(data(postJson("/me/bookings",Map.of("slotId",slotIds.get(0)),user,bookingKey))).isEqualTo(data(first));
+        assertThat(postJson("/me/bookings",Map.of("slotId",slotIds.get(1)),user).getResponse().getStatus()).isEqualTo(200);
+        var full=data(mvc.perform(get("/api/v1/me/pt").param("month",month).cookie(user)).andReturn());
+        assertThat(full.path("remaining").asInt()).isEqualTo(2);assertThat(full.path("held").asInt()).isEqualTo(2);
+        assertThat(full.path("available").asInt()).isZero();assertThat(full.path("bookings").size()).isEqualTo(2);
+        assertThat(postJson("/me/bookings",Map.of("slotId",slotIds.get(2)),user).getResponse().getStatus()).isEqualTo(409);
+        var cancel=postJson("/me/bookings/"+booking.path("id").asText()+"/cancel",Map.of("version",booking.path("version").asInt()),user);
+        assertThat(cancel.getResponse().getStatus()).isEqualTo(200);
+        var released=data(mvc.perform(get("/api/v1/me/pt").param("month",month).cookie(user)).andReturn());
+        assertThat(released.path("remaining").asInt()).isEqualTo(2);assertThat(released.path("held").asInt()).isEqualTo(1);
+        assertThat(released.path("available").asInt()).isEqualTo(1);
+        assertThat(postJson("/me/bookings",Map.of("slotId",slotIds.get(2)),user).getResponse().getStatus()).isEqualTo(200);
+        var finalState=data(mvc.perform(get("/api/v1/me/pt").param("month",month).cookie(user)).andReturn());
+        assertThat(finalState.path("remaining").asInt()).isEqualTo(2);assertThat(finalState.path("held").asInt()).isEqualTo(2);
+        assertThat(finalState.path("available").asInt()).isZero();
+    }
+    // [목적] 휴회 신청·승인·계약 연장·예약 무차감 취소·회원 내역을 같은 API 흐름으로 확인합니다.
+    // [정의] 폐기용 DB의 가상 회원과 실제 로그인 세션만 사용합니다.
+    // [기능] 재전송 중복 처리, 거절 사유, 관리자 목록 정리 후 회원 이력/한도 보존까지 확인합니다.
+    @Test void pauseApprovalToExtensionCancellationAndMemberHistoryJourney() throws Exception {
+        Cookie admin=operator();String memberPhone="010"+String.format("%08d",new java.security.SecureRandom().nextInt(100000000));
+        var member=register(admin,memberPhone);approve(admin,member);var issued=code(admin,member);
+        assertThat(postJson("/auth/code/consume",Map.of("challengeId",issued.path("challengeId").asText(),"code",issued.path("code").asText(),"newPassword",password),null).getResponse().getStatus()).isEqualTo(200);
+        Cookie user=session(postJson("/auth/login",Map.of("phone",memberPhone,"password",password),null));String account=member.path("accountId").asText();
+        var today=java.time.LocalDate.now(CheckinRules.SEOUL);var date=today.plusDays(2);String month=date.toString().substring(0,7);
+        String membershipPath="/admin/accounts/"+account+"/membership";
+        var first=postJson(membershipPath,Map.of("startsOn",today.toString(),"expiresOn",today.plusDays(30).toString()),admin);
+        assertThat(first.getResponse().getStatus()).isEqualTo(201);String pass=data(first).path("membershipId").asText();
+        var renewal=postJson(membershipPath,Map.of("startsOn",today.plusDays(31).toString(),"expiresOn",today.plusDays(60).toString()),admin);
+        assertThat(renewal.getResponse().getStatus()).isEqualTo(201);String next=data(renewal).path("membershipId").asText();
+        var hours=new ArrayList<Map<String,Object>>();for(int day=1;day<=7;day++)hours.add(Map.of("weekday",day,"closed",false,"opensAt","00:00","closesAt","00:00","overnight",true));
+        assertThat(postJson("/admin/facility-settings",Map.of("name","TEST 휴회 시설","normalFrom",10,"crowdedFrom",20,"hours",hours),admin).getResponse().getStatus()).isEqualTo(200);
+        var trainerReply=postJson("/admin/pt/trainers",Map.of("accountId",operatorId),admin);assertThat(trainerReply.getResponse().getStatus()).isEqualTo(200);String trainer=data(trainerReply).path("trainerId").asText();
+        assertThat(postJson("/admin/pt/passes",Map.of("accountId",account,"trainerId",trainer,"credits",2),admin).getResponse().getStatus()).isEqualTo(200);
+        var slotIds=new ArrayList<String>();
+        for(String time:List.of("11:00","13:00")) {
+            var slot=postJson("/admin/pt/slots",Map.of("trainerId",trainer,"date",date.toString(),"time",time),admin);assertThat(slot.getResponse().getStatus()).isEqualTo(200);slotIds.add(data(slot).path("slotId").asText());
+            assertThat(postJson("/me/bookings",Map.of("slotId",slotIds.getLast()),user).getResponse().getStatus()).isEqualTo(200);
+        }
+        // [처리 흐름] 대기 신청은 연장/취소하지 않고 승인 확정 시 함께 처리합니다.
+        var request=Map.<String,Object>of("from",date.toString(),"until",date.plusDays(2).toString());String requestKey=UUID.randomUUID().toString();
+        var submitted=postJson("/me/pauses",request,user,requestKey);assertThat(submitted.getResponse().getStatus()).isEqualTo(200);
+        assertThat(data(postJson("/me/pauses",request,user,requestKey))).isEqualTo(data(submitted));String pause=data(submitted).path("id").asText();
+        var pending=data(mvc.perform(get("/api/v1/me/pauses").cookie(user)).andReturn());assertThat(pending.path("requests").size()).isEqualTo(1);assertThat(pending.path("requests").get(0).path("days").asInt()).isEqualTo(3);
+        assertThat(data(mvc.perform(get("/api/v1/me/membership").cookie(user)).andReturn()).path("expiresOn").asText()).isEqualTo(today.plusDays(30).toString());
+        assertThat(data(mvc.perform(get("/api/v1/me/pt").param("month",month).cookie(user)).andReturn()).path("held").asInt()).isEqualTo(2);
+        var decision=Map.<String,Object>of("version",1,"decision","APPROVE");String path="/admin/pauses/"+pause+"/decision";
+        assertThat(postJson(path,decision,user).getResponse().getStatus()).isEqualTo(403);
+        String approvalKey=UUID.randomUUID().toString();var approved=postJson(path,decision,admin,approvalKey);assertThat(approved.getResponse().getStatus()).isEqualTo(200);
+        assertThat(data(approved).path("extendedDays").asInt()).isEqualTo(3);assertThat(data(approved).path("cancelledBookings").asInt()).isEqualTo(2);
+        assertThat(data(postJson(path,decision,admin,approvalKey))).isEqualTo(data(approved));assertThat(postJson(path,decision,admin).getResponse().getStatus()).isEqualTo(409);
+        var mine=data(mvc.perform(get("/api/v1/me/pauses").cookie(user)).andReturn());assertThat(mine.path("annualLimit").asInt()).isEqualTo(30);assertThat(mine.path("requests").get(0).path("status").asText()).isEqualTo("APPROVED");
+        assertThat(data(mvc.perform(get("/api/v1/me/membership").cookie(user)).andReturn()).path("expiresOn").asText()).isEqualTo(today.plusDays(33).toString());
+        assertThat(db.queryForObject("SELECT starts_on FROM gym.memberships WHERE id=?::bigint",java.sql.Date.class,next).toLocalDate()).isEqualTo(today.plusDays(34));
+        assertThat(db.queryForObject("SELECT current_expires_on FROM gym.memberships WHERE id=?::bigint",java.sql.Date.class,next).toLocalDate()).isEqualTo(today.plusDays(63));
+        var pt=data(mvc.perform(get("/api/v1/me/pt").param("month",month).cookie(user)).andReturn());assertThat(pt.path("remaining").asInt()).isEqualTo(2);assertThat(pt.path("held").asInt()).isZero();assertThat(pt.path("available").asInt()).isEqualTo(2);
+        for(var booking:pt.path("bookings")){assertThat(booking.path("status").asText()).isEqualTo("cancelled");assertThat(booking.path("charged").asBoolean()).isFalse();}
+        assertThat(postJson("/me/bookings",Map.of("slotId",slotIds.getFirst()),user).getResponse().getStatus()).isEqualTo(409);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.membership_adjustments WHERE pause_request_id=?::bigint",Integer.class,pause)).isEqualTo(2);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.notifications WHERE recipient_account_id=?::bigint AND type_code='PAUSE_RESULT'",Integer.class,account)).isEqualTo(1);
+        // [처리 흐름] 거절은 기간을 늘리지 않으며 목록 정리 후에도 회원 내역과 기존 승인 한도는 남습니다.
+        var rejection=postJson("/me/pauses",Map.of("from",date.plusDays(6).toString(),"until",date.plusDays(6).toString()),user);assertThat(rejection.getResponse().getStatus()).isEqualTo(200);String rejected=data(rejection).path("id").asText();
+        assertThat(postJson("/admin/pauses/"+rejected+"/decision",Map.of("version",1,"decision","REJECT","reason","TEST 회원 확인 후 재신청"),admin).getResponse().getStatus()).isEqualTo(200);
+        var history=data(mvc.perform(get("/api/v1/me/pauses").cookie(user)).andReturn());boolean reasonVisible=false;
+        for(var item:history.path("requests"))if(item.path("id").asText().equals(rejected)){assertThat(item.path("status").asText()).isEqualTo("REJECTED");assertThat(item.path("reason").asText()).isEqualTo("TEST 회원 확인 후 재신청");reasonVisible=true;}
+        assertThat(reasonVisible).isTrue();assertThat(history.path("usedDays").asInt()).isEqualTo(3);
+        var cleanup=postJson("/admin/pauses/delete-processed",Map.of("targets",List.of(Map.of("id",pause,"version",2),Map.of("id",rejected,"version",2))),admin);assertThat(cleanup.getResponse().getStatus()).isEqualTo(200);
+        assertThat(data(mvc.perform(get("/api/v1/admin/pauses").cookie(admin)).andReturn()).path("requests").size()).isZero();
+        var preserved=data(mvc.perform(get("/api/v1/me/pauses").cookie(user)).andReturn());assertThat(preserved.path("requests").size()).isEqualTo(2);assertThat(preserved.path("usedDays").asInt()).isEqualTo(3);
+        assertThat(data(mvc.perform(get("/api/v1/me/membership").cookie(user)).andReturn()).path("expiresOn").asText()).isEqualTo(today.plusDays(33).toString());
+    }
+    // [목적] 승인한 회원 상태와 계정 활성화 상태를 구분하여 실제 서버 버전과 함께 반환합니다.
+    @Test void approvalResponsePreservesActivationRequirementAndServerVersion() throws Exception {
+        Cookie admin=operator();var legacy=register(admin,"010"+String.format("%08d",new java.security.SecureRandom().nextInt(100000000)));
+        var approved=approve(admin,legacy);String legacyId=legacy.path("accountId").asText();
+        assertThat(approved.path("status").asText()).isEqualTo("ACTIVE");assertThat(approved.path("accountStatus").asText()).isEqualTo("PENDING");
+        assertThat(approved.path("version").asInt()).isEqualTo(db.queryForObject("SELECT security_version FROM gym.accounts WHERE id=?::bigint",Integer.class,legacyId));
+        assertThat(db.queryForObject("SELECT status FROM gym.accounts WHERE id=?::bigint",String.class,legacyId)).isEqualTo("PENDING");
+        assertThat(db.queryForObject("SELECT status FROM gym.members WHERE account_id=?::bigint",String.class,legacyId)).isEqualTo("ACTIVE");
+        String ownPhone="010"+String.format("%08d",new java.security.SecureRandom().nextInt(100000000));
+        var credentials=Map.<String,Object>of("phone",ownPhone,"password",password);
+        assertThat(postJson("/auth/register",credentials,null).getResponse().getStatus()).isEqualTo(201);
+        var found=data(mvc.perform(get("/api/v1/admin/members").param("q",ownPhone).cookie(admin)).andReturn()).path("items");assertThat(found.size()).isEqualTo(1);
+        var own=approve(admin,found.get(0));assertThat(own.path("status").asText()).isEqualTo("ACTIVE");assertThat(own.path("accountStatus").asText()).isEqualTo("ACTIVE");
+        assertThat(postJson("/auth/login",credentials,null).getResponse().getStatus()).isEqualTo(200);
+    }
+    // [목적] PT 등록 결과를 받지 못한 뒤 같은 키로 확인하면 한 번만 충전하며, 확정 후 새 등록은 허용합니다.
+    @Test void ptGrantReceiptReplayChargesOnlyOnceAndAllowsANewConfirmedIntent() throws Exception {
+        Cookie admin=operator();var member=register(admin,"010"+String.format("%08d",new java.security.SecureRandom().nextInt(100000000)));approve(admin,member);var issued=code(admin,member);
+        assertThat(postJson("/auth/code/consume",Map.of("challengeId",issued.path("challengeId").asText(),"code",issued.path("code").asText(),"newPassword",password),null).getResponse().getStatus()).isEqualTo(200);
+        var trainer=postJson("/admin/pt/trainers",Map.of("accountId",operatorId),admin);assertThat(trainer.getResponse().getStatus()).isEqualTo(200);
+        String account=member.path("accountId").asText(),key=UUID.randomUUID().toString();var body=Map.<String,Object>of("accountId",account,"trainerId",data(trainer).path("trainerId").asText(),"credits",7);
+        var first=postJson("/admin/pt/passes",body,admin,key);assertThat(first.getResponse().getStatus()).isEqualTo(200);
+        var replay=postJson("/admin/pt/passes",body,admin,key);assertThat(replay.getResponse().getStatus()).isEqualTo(200);assertThat(data(replay)).isEqualTo(data(first));
+        Long memberId=db.queryForObject("SELECT id FROM gym.members WHERE account_id=?::bigint",Long.class,account);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.pt_passes WHERE member_id=?",Integer.class,memberId)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT sum(balance) FROM gym.pt_passes WHERE member_id=?",Integer.class,memberId)).isEqualTo(7);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.pt_credit_entries WHERE member_id=? AND kind='GRANT'",Integer.class,memberId)).isEqualTo(1);
+        var different=new HashMap<String,Object>(body);different.put("credits",8);assertThat(postJson("/admin/pt/passes",different,admin,key).getResponse().getStatus()).isEqualTo(409);
+        assertThat(postJson("/admin/pt/passes",body,admin).getResponse().getStatus()).isEqualTo(200);
+        assertThat(db.queryForObject("SELECT sum(balance) FROM gym.pt_passes WHERE member_id=?",Integer.class,memberId)).isEqualTo(14);
+    }
     @Test void selfRegistrationApprovalAndNickname() throws Exception {
         String memberPhone="010"+String.format("%08d",new Random().nextInt(100000000));
         var body=Map.<String,Object>of("phone",memberPhone,"password",password);

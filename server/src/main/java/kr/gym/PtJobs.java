@@ -12,7 +12,7 @@ class PtJobs {
   public void refreshSchedules() {try {schedules.refreshAll();}catch(RuntimeException e){org.slf4j.LoggerFactory.getLogger(PtJobs.class).error("Weekly PT timetable refresh failed ({})",e.getClass().getSimpleName());}}
   @Scheduled(fixedDelay=60000,initialDelay=60000)
   public void settleDue() {
-    var members=db.queryForList("SELECT DISTINCT b.member_id FROM gym.pt_bookings b JOIN gym.pt_holds h ON h.booking_id=b.id WHERE h.status='HELD' AND b.charge_due_at<=now()",Long.class);
+    var members=db.queryForList("SELECT DISTINCT b.member_id FROM gym.pt_bookings b JOIN gym.pt_holds h ON h.booking_id=b.id WHERE h.status='HELD' AND b.charge_due_at<now()",Long.class);
     for(Long member:members)try { bookings.settle(member.toString()); }
     catch(RuntimeException e) { org.slf4j.LoggerFactory.getLogger(PtJobs.class).error("PT settlement failed for member {} ({})",member,e.getClass().getSimpleName()); }
   }

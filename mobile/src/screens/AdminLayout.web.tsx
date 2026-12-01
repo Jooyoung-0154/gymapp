@@ -29,11 +29,11 @@ function AdminShell() {
       <View style={styles.heading}>
         <Text style={styles.eyebrow}>TEST GYM · 운영 관리</Text>
         <Text accessibilityRole="header" style={styles.title}>관리자 페이지</Text>
-        <Text style={styles.caption}>{account?.name || '운영자'}님, 필요한 업무를 선택하세요.</Text>
       </View>
       <View style={styles.actions}>
+        <Pressable accessibilityRole="link" accessibilityState={{selected:location.pathname==='/admin'||location.pathname==='/admin/'}} disabled={busy||loggingOut} onPress={()=>navigate('/admin')} style={styles.appLink}><Text style={styles.appLinkText}>대시보드</Text></Pressable>
         {account?.roles.includes('TRAINER') && <Pressable accessibilityRole="link" onPress={()=>navigate('/trainer')} style={styles.appLink}><Text style={styles.appLinkText}>내 PT 수업 일지</Text></Pressable>}
-        <Pressable accessibilityRole="link" disabled={busy || loggingOut} onPress={() => navigate('/')} style={({ pressed }) => [styles.appLink, pressed && styles.pressed]}><Text style={styles.appLinkText}>회원앱으로</Text></Pressable>
+        <Pressable accessibilityRole="link" disabled={busy || loggingOut} onPress={() => navigate('/?view=member')} style={({ pressed }) => [styles.appLink, pressed && styles.pressed]}><Text style={styles.appLinkText}>회원앱으로</Text></Pressable>
         <Pressable accessibilityRole="button" disabled={busy || loggingOut} onPress={() => void signOut()} style={({ pressed }) => [styles.logout, pressed && styles.pressed]}><Text style={styles.caption}>{loggingOut ? '로그아웃 중…' : '로그아웃'}</Text></Pressable>
       </View>
     </View>

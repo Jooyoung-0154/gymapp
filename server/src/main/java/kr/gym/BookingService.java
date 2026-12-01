@@ -139,9 +139,10 @@ class BookingService {
         db.update("INSERT INTO gym.pt_booking_events(booking_id,event_type,actor_account_id,operation_key,after_values) VALUES(?::bigint,?,?::bigint,?,jsonb_build_object('slotId',?::text))",id,type,actor,"pt:"+id+":"+type+":"+key,slotId);
     }
     // [기능] 종료된 수업의 확보분을 실제 횟수 차감으로 전환하고 처리 원장을 남깁니다.
+    // [정의] 예정 종료 시각 자체는 제외하고, 그 시각이 지난 수업만 차감합니다(BR-17).
     @Transactional public void settle(String member) {
         db.queryForList("SELECT id FROM gym.members WHERE id=?::bigint FOR UPDATE",member);passes(member);
-        var due=db.queryForList("SELECT b.* FROM gym.pt_bookings b JOIN gym.pt_holds h ON h.booking_id=b.id WHERE b.member_id=?::bigint AND h.status='HELD' AND b.charge_due_at<=? ORDER BY b.charge_due_at,b.id FOR UPDATE OF b,h",member,ts(now()));
+        var due=db.queryForList("SELECT b.* FROM gym.pt_bookings b JOIN gym.pt_holds h ON h.booking_id=b.id WHERE b.member_id=?::bigint AND h.status='HELD' AND b.charge_due_at<? ORDER BY b.charge_due_at,b.id FOR UPDATE OF b,h",member,ts(now()));
         for(var b:due) {
             String id=b.get("id").toString();
             boolean waived=db.queryForObject("SELECT EXISTS(SELECT 1 FROM gym.pt_charge_exceptions WHERE booking_id=?::bigint AND action='WAIVE')",Boolean.class,id);

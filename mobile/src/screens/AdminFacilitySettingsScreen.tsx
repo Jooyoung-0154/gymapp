@@ -7,6 +7,7 @@ import { ApiError } from '../api/authApi';
 import { useAuth } from '../state/AuthContext';
 import { adminOperationsStyles as ui } from '../components/adminOperationsStyles';
 import { colors } from '../theme/warmWellness';
+import { AdminDeletionPanel } from '../components/AdminDeletionPanel';
 import { PostPanel } from '../components/PostPanel';
 import { InfoTip } from '../components/InfoTip';
 import { bulkFacilityHours, validFacilityHours, commonFacilityHours } from '../utils/facilityHours';
@@ -73,6 +74,7 @@ export function AdminFacilitySettingsScreen() {
     </>}
     {!!error && <><Text accessibilityRole="alert" style={ui.error}>{error}</Text><Pressable accessibilityRole="button" disabled={busy || loading} onPress={() => void load()} style={ui.button}><Text style={ui.buttonText}>설정 다시 불러오기</Text></Pressable></>}
     {!!notice && <Text accessibilityLiveRegion="polite" style={ui.body}>{notice}</Text>}
+    <AdminDeletionPanel/>
     <View style={{borderTopWidth:1,borderTopColor:colors.border,paddingTop:24,marginTop:12}}><PostPanel admin /></View>
   </ScrollView>;
 }

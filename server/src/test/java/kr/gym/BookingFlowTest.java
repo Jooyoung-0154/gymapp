@@ -25,6 +25,7 @@ class BookingFlowTest {
         return new AuthService.Actor(account,"1",List.of("MEMBER"));
     }
     @BeforeEach void fixture() {
+        assertThat(db.queryForObject("SELECT current_database()",String.class)).matches("gym_test_[0-9a-f]{32}");
         operator=new AuthService.Actor(account("TEST PT 운영자"),"1",List.of("OPERATOR"));
         user=member("TEST PT 회원");other=member("TEST PT 다른 회원");
         member=db.queryForObject("SELECT id FROM gym.members WHERE account_id=?::bigint",Long.class,user.id()).toString();
@@ -321,11 +322,21 @@ class BookingFlowTest {
         service.move(user,id,Map.of("slotId",slot2,"version",1),UUID.randomUUID().toString());assertThat(held()).isEqualTo(1);
         service.cancel(user,id,Map.of("version",2),UUID.randomUUID().toString());assertThat(held()).isZero();assertThat(balance()).isEqualTo(2);
     }
+    // [목적] BR-17/TC06에 따라 정확히 종료 시각은 차감 전이고 경과 후에만 1회 차감합니다.
+    @Test void settlementWaitsUntilAfterExactEndBoundary() {
+        var booking=create(slot1);Instant end=date.atTime(12,0).atZone(CheckinRules.SEOUL).toInstant();
+        var exact=new BookingService(db,crypto,facility,Clock.fixed(end,ZoneOffset.UTC));
+        exact.settle(member);assertThat(balance()).isEqualTo(2);assertThat(held()).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.pt_credit_entries WHERE booking_id=?::bigint AND kind='CONSUME'",Integer.class,booking.get("id"))).isZero();
+        var elapsed=new BookingService(db,crypto,facility,Clock.fixed(end.plusMillis(1),ZoneOffset.UTC));
+        elapsed.settle(member);elapsed.settle(member);assertThat(balance()).isEqualTo(1);assertThat(held()).isZero();
+        assertThat(db.queryForObject("SELECT count(*) FROM gym.pt_credit_entries WHERE booking_id=?::bigint AND kind='CONSUME'",Integer.class,booking.get("id"))).isEqualTo(1);
+    }
     @Test void lateCancellationChargesOnlyAfterOriginalEndAndOnlyOnce() {
         var first=create(slot1);Instant start=date.atTime(11,0).atZone(CheckinRules.SEOUL).toInstant();
         var late=new BookingService(db,crypto,facility,Clock.fixed(start.minusSeconds(60),ZoneOffset.UTC));
         late.cancel(user,first.get("id").toString(),Map.of("version",1),UUID.randomUUID().toString());assertThat(held()).isEqualTo(1);assertThat(balance()).isEqualTo(2);
-        var ended=new BookingService(db,crypto,facility,Clock.fixed(start.plusSeconds(3600),ZoneOffset.UTC));
+        var ended=new BookingService(db,crypto,facility,Clock.fixed(start.plusSeconds(3600).plusMillis(1),ZoneOffset.UTC));
         ended.settle(member);ended.settle(member);assertThat(held()).isZero();assertThat(balance()).isEqualTo(1);
         assertThat(db.queryForObject("SELECT count(*) FROM gym.pt_credit_entries WHERE booking_id=?::bigint AND kind='CONSUME'",Integer.class,first.get("id"))).isEqualTo(1);
     }

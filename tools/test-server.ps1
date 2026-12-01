@@ -38,6 +38,9 @@ try {
     Invoke-TestPostgres 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db/019_notice_immediate_publication.sql')))
     Invoke-TestPostgres 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db/020_pause_admin_deletion.sql')))
     Invoke-TestPostgres 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db/021_member_withdrawal.sql')))
+    Invoke-TestPostgres 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db/022_privacy_worker.sql')))
+    Invoke-TestPostgres 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db/024_local_privacy_completion.sql')))
+    Invoke-TestPostgres 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db/023_admin_deletion_status.sql')))
     # 최신 가입 거절 제약도 빈 임시 DB에 반영합니다. 개발 DB에는 쓰지 않습니다.
     Invoke-TestPostgres 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db/011_registration_rejection.sql')))
     Invoke-TestPostgres 'psql.exe' ($sqlArgs + @('-c', "GRANT CONNECT ON DATABASE $testDatabase TO gym_app"))

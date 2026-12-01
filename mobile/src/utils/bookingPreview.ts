@@ -18,7 +18,7 @@ export type BookingCommand = { type: 'create'; date: string; time: string } | { 
 // [정의] BookingResult는 예약 명령의 성공 또는 실패 결과 타입입니다.
 // [정의] ok가 true이면 서버가 저장한 booking, false이면 message를 가집니다.
 // [목적] 호출 화면은 BookingResult.ok로 성공 여부를 확인한 후 해당 결과의 필드에 접근합니다.
-export type BookingResult = { ok: true; booking: PreviewBooking } | { ok: false; message: string };
+export type BookingResult = { ok: true; booking: PreviewBooking; refreshed?: boolean } | { ok: false; message: string };
 // [기능] heldCredits 함수: 예정 예약과 늦은 취소가 잡고 있는 횟수를 셉니다.
 export function heldCredits(state: BookingState): number { return state.held ?? state.bookings.filter(b => b.status === 'scheduled' || b.status === 'late_cancelled').length; }
 // [기능] availableCredits 함수: 실제 잔여 횟수에서 예약으로 묶인 횟수를 빼 추가 예약 가능 횟수를 계산합니다.

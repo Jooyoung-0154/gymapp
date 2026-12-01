@@ -27,10 +27,10 @@ function AdminAppShell() {
   }
   return <View style={[styles.page, { paddingTop: insets.top }]}>
     <View style={styles.header}>
-      <Pressable accessibilityRole="button" accessibilityLabel={form ? '이용권 회원 목록으로 돌아가기' : '회원앱으로 돌아가기'} disabled={busy || logoutBusy} onPress={() => navigate(adminBackTarget(pathname, search))} style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={form ? '이용권 회원 목록으로 돌아가기' : '회원앱으로 돌아가기'} disabled={busy || logoutBusy} onPress={() => navigate(form?adminBackTarget(pathname, search):'/?view=member')} style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}>
         <Text style={styles.backArrow}>‹</Text><Text style={styles.headerActionText}>{form ? '목록' : '회원앱'}</Text>
       </Pressable>
-      <Text accessibilityRole="header" style={styles.title}>{form ? '이용권 등록' : '관리자'}</Text>
+      {form?<Text accessibilityRole="header" style={styles.title}>이용권 등록</Text>:<Pressable accessibilityRole="link" accessibilityLabel="대시보드으로" disabled={busy||logoutBusy} onPress={()=>navigate('/admin')}><Text accessibilityRole="header" style={styles.title}>대시보드</Text></Pressable>}
       {form ? <View style={styles.headerSpacer} /> : <Pressable accessibilityRole="button" accessibilityLabel="운영자 로그아웃" disabled={busy || logoutBusy} onPress={() => void signOut()} style={({ pressed }) => [styles.headerAction, pressed && styles.pressed]}><Text style={styles.headerActionText}>{logoutBusy ? '종료 중' : '로그아웃'}</Text></Pressable>}
     </View>
     {!form && account?.roles.includes('TRAINER') && <Pressable accessibilityRole="link" onPress={()=>navigate('/trainer')} style={styles.headerAction}><Text style={styles.headerActionText}>내 PT 수업 일지</Text></Pressable>}

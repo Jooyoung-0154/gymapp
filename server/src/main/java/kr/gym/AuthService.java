@@ -26,6 +26,9 @@ public class AuthService {
         this.db=db;this.crypto=crypto;this.transactions=transactions;this.json=json;
         dummyHash=crypto.hashPassword(crypto.randomToken());
     }
+    // [목적] 조회 중 새 예약/승인이 들어와도 대시보드 합계와 목록은 같은 스냅샷으로 읽습니다.
+    @org.springframework.transaction.annotation.Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public Map<String,Object> adminDashboard(Actor actor){return new AdminDashboardService(db,crypto).summary(actor);}
     // [목적] operation 메서드: 같은 범위·경로·요청 키를 잠가 중복 실행을 방지합니다. 본문이 같으면 암호화해 저장한 결과를 재사용합니다.
     public Reply operation(String scope,String path,String key,Map<String,Object> body,Supplier<Reply> action) {
         if(key==null || !key.matches("[A-Za-z0-9_-]{20,100}")) throw new ApiError(400,"REQUEST_KEY_REQUIRED","요청 식별자가 필요합니다. 화면을 새로 열어 주세요.");
@@ -329,7 +332,7 @@ public class AuthService {
         db.update("UPDATE gym.accounts SET status=?,security_version=security_version+1,updated_at=now() WHERE id=?::bigint",accountState,accountId);
         db.update("UPDATE gym.account_sessions SET revoked_at=now() WHERE account_id=?::bigint AND revoked_at IS NULL",accountId);
         auditWithReason(actor,accountId,"STATUS_CHANGE","ADMIN_STATUS_CHANGED",reason);
-        return Reply.ok(Map.of("accountId",accountId,"status",state,"version",((Number)row.get("security_version")).intValue()+1));
+        return Reply.ok(Map.of("accountId",accountId,"status",state,"accountStatus",accountState,"version",((Number)row.get("security_version")).intValue()+1));
     }
     // [기능] issueCode 메서드: 승인 회원과 운영자 재인증을 확인해 활성화 또는 재설정 코드를 발급합니다. 같은 목적의 이전 코드는 폐기합니다.
     public Reply issueCode(Actor actor,String accountId,Map<String,Object> body) {
@@ -369,6 +372,8 @@ public class AuthService {
     }
     // [기능] codeError 메서드: 일회용 코드 실패를 공통 안내 문구로 반환합니다.
     private ApiError codeError(){return new ApiError(422,"CODE_INVALID","코드가 올바르지 않거나 사용할 수 없습니다. 데스크에 재발급을 요청해 주세요.");}
+    Map<String,Object> adminDeletionRequests(Actor actor,String before,boolean openOnly){return new AdminDeletionService(db,json).list(actor,before,openOnly);}
+    Map<String,Object> adminDeletionRequest(Actor actor,String id){return new AdminDeletionService(db,json).detail(actor,id);}
     // [정의] 자진 탈퇴는 계약 정산과 별개의 접수입니다. 잔여 이용권·예약을 취소하거나 횟수를 포기시키지 않습니다.
     public Map<String,Object> withdrawalPreview(Actor actor){
         return transactions.execute(status->{var row=withdrawalMember(actor);return withdrawalImpact(row);});
