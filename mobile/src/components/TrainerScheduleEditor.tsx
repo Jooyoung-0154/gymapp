@@ -1,4 +1,3 @@
-// [목적] 일괄·요일별 시간표와 휴무를 저장하고 날짜별 수정 화면에 저장된 기준을 전달합니다.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { authApi } from '../api/client';
@@ -12,6 +11,8 @@ import { InfoTip } from './InfoTip';
 
 const weekdays = ['월요일','화요일','수요일','목요일','금요일','토요일','일요일'];
 const initial: TrainerScheduleDay = {weekday: 1,off: false,startsAt: '09:00',endsAt: '18:00',durationMinutes: 60,breaks: []};
+// 대상: TrainerScheduleEditor()
+// 일괄·요일별 시간표와 휴무를 저장하고 날짜별 수정 화면에 저장된 기준을 전달합니다.
 export function TrainerScheduleEditor({trainerId, onBusyChange}: {trainerId: string; onBusyChange: (busy: boolean) => void}) {
   const [days, setDays] = useState<TrainerScheduleDay[]>([]), [savedDays, setSavedDays] = useState<TrainerScheduleDay[]>([]);
   const [weeklySaved, setWeeklySaved] = useState(false);
@@ -29,6 +30,7 @@ export function TrainerScheduleEditor({trainerId, onBusyChange}: {trainerId: str
     return ()=>{current=false;};
   },[trainerId,revision]);
   function update(weekday: number, patch: Partial<TrainerScheduleDay>) {setDays(previous=>previous.map(day=>day.weekday===weekday?{...day,...patch}:day));setMessage('');}
+  // 대상: changeMode()
   // [처리 흐름] 모드 변경 시 공통 입력을 요일별 값에 반영해 편집 중인 시간을 유지합니다.
   function changeMode(next: 'individual'|'bulk') {
     if(next===mode)return;
@@ -36,6 +38,7 @@ export function TrainerScheduleEditor({trainerId, onBusyChange}: {trainerId: str
     else if(bulkDirty)setDays(previous=>applyBulkSchedule(previous,common));
     setMode(next);setMessage('');setError('');
   }
+  // 대상: save()
   // [기능] 일괄 또는 요일별 입력을 저장하며 날짜별 예외는 별도로 유지합니다.
   async function save() {
     if(disabled||loadedTrainer!==trainerId)return;

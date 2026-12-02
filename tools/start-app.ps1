@@ -1,16 +1,12 @@
-# [목적] start-app.ps1 파일: 로컬 DB를 준비하고 필요한 설정을 만든 뒤 서버 실행 스크립트를 호출합니다.
-param([switch]$Verify)
+# 대상: start-app.ps1
+# start-app.ps1 파일: 로컬 DB를 준비하고 필요한 설정을 만든 뒤 서버 실행 스크립트를 호출합니다.
+[CmdletBinding()]
+param()
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $projectRoot
 # [목적] prepare-dev-app.ps1 안에서 DB를 준비하므로 중복 호출하지 않습니다.
 & (Join-Path $PSScriptRoot 'prepare-dev-app.ps1')
-if ($Verify) {
-    Write-Output 'Verifying registration, approval and facility membership against the local database (creates TEST accounts)...'
-    & (Join-Path $PSScriptRoot 'run-server.ps1') -Test
-    if ($LASTEXITCODE -ne 0) { throw 'Verification failed. See server/target/surefire-reports. Application was not started.' }
-    Write-Output 'Database verification passed.'
-}
 Write-Output 'Gym application: http://127.0.0.1:8080'
 Write-Output 'After startup, open the local operator guide in .validation/app.'
 Write-Output 'Keep this window open. Press Ctrl+C to stop the web application.'

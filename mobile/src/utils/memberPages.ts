@@ -1,6 +1,7 @@
-// [목적] 마지막 페이지까지 회원을 수집하고 잘못 반복되는 커서에서 중단합니다.
 import type { MemberSummary } from '../api/authApi';
 
+// 대상: loadMemberPages()
+// 마지막 페이지까지 회원을 수집하고 잘못 반복되는 커서에서 중단합니다.
 /** 처음 100명에서 잘리지 않도록 회원 ID 커서로 이전 등록까지 조회한다. */
 export async function loadMemberPages(fetchPage: (before?: string) => Promise<{items: MemberSummary[]; nextCursor?: string}>) {
   const members = new Map<string, MemberSummary>();

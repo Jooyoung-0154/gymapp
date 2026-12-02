@@ -1,4 +1,3 @@
-// [목적] AttendanceService는 로그인 계정의 월별 출석을 DB에서 읽습니다. 출석 생성·보상 판정은 수행하지 않습니다.
 package kr.gym;
 
 import java.sql.Date;
@@ -8,6 +7,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+// 대상: AttendanceService
+// AttendanceService는 로그인 계정의 월별 출석을 DB에서 읽습니다. 출석 생성·보상 판정은 수행하지 않습니다.
 @Service
 class AttendanceService {
     private final JdbcTemplate db;
@@ -16,6 +17,7 @@ class AttendanceService {
     AttendanceService(JdbcTemplate db) { this(db, Clock.system(ZoneId.of("Asia/Seoul"))); }
     AttendanceService(JdbcTemplate db, Clock clock) { this.db=db; this.clock=clock; }
 
+    // 대상: monthly()
     // [기능] monthly는 클라이언트의 회원 ID 대신 인증 계정으로 회원을 찾아 타인의 기록 조회를 막습니다.
     @Transactional(readOnly=true)
     public Map<String,Object> monthly(AuthService.Actor actor, String month) {
@@ -37,6 +39,7 @@ class AttendanceService {
             "earliestMonth",first==null?YearMonth.from(today).toString():YearMonth.from(first.toLocalDate()).toString());
     }
 
+    // 대상: parseMonth()
     // [정의] 월 입력 범위는 앱 달력과 동일한 1900~2100년이며 미래 월과 잘못된 형식은 거절합니다.
     static YearMonth parseMonth(String value,LocalDate today) {
         if(value==null || !value.matches("[0-9]{4}-[0-9]{2}")) throw ApiError.invalid("조회 월은 YYYY-MM 형식으로 입력해 주세요.");

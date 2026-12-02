@@ -1,4 +1,3 @@
-// [목적] DB 커밋 신호를 로그인한 수신자의 SSE 연결에만 전달하고 끊긴 연결을 정리합니다.
 package kr.gym;
 
 import java.io.IOException;
@@ -14,8 +13,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+// 대상: NotificationStreams
+// DB 커밋 신호를 로그인한 수신자의 SSE 연결에만 전달하고 끊긴 연결을 정리합니다.
 @Service
 class NotificationStreams {
+    // 대상: db
     // [정의] 서버당 LISTEN 연결 하나를 사용합니다. 각 회원 연결에는 알림 본문 대신 변경 신호만 보냅니다.
     private final JdbcTemplate db;
     private final String url,user,password;
@@ -32,6 +34,7 @@ class NotificationStreams {
     }
     NotificationStreams(JdbcTemplate db,@Value("${spring.datasource.url}") String url,@Value("${spring.datasource.username}") String user,@Value("${spring.datasource.password}") String password){this.db=db;this.url=url;this.user=user;this.password=password;}
     @PostConstruct void start(){listener=Thread.ofVirtual().name("notification-listen").start(this::listen);}
+    // 대상: listen()
     // [처리 흐름] NOTIFY는 트랜잭션 커밋 이후 도착합니다. 롤백된 업무는 화면에 알리지 않습니다.
     private void listen(){
         while(running){
@@ -62,12 +65,14 @@ class NotificationStreams {
         return client.emitter;
     }
     void changed(String account){clients.values().stream().filter(c->c.actor.id().equals(account)).forEach(c->send(c,true));}
+    // 대상: heartbeat()
     // [기능] heartbeat는 목록 조회가 아닙니다. 연결 확인과 세션 재검사만 수행하고 만료된 연결은 종료합니다.
     @Scheduled(fixedDelayString="${gym.notifications.heartbeat-ms:15000}")
     void heartbeat(){clients.values().forEach(c->send(c,false));}
     private boolean valid(Client client){
         return Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM gym.account_sessions s JOIN gym.accounts a ON a.id=s.account_id WHERE s.id=?::bigint AND s.account_id=?::bigint AND a.status='ACTIVE' AND s.revoked_at IS NULL AND s.security_version=a.security_version AND s.expires_at>now() AND s.last_seen_at>now()-CASE WHEN s.privilege='OPERATOR' THEN interval '30 minutes' ELSE interval '7 days' END)",Boolean.class,client.actor.sessionId(),client.actor.id()));
     }
+    // 대상: send()
     // [처리 흐름] 느린 연결이 다른 회원 전송을 막지 않게 분리합니다. 연속 변경은 합치되 전송 중 새 변경은 다시 보냅니다.
     private void send(Client client,boolean change){
         if(change)client.changed.set(true);

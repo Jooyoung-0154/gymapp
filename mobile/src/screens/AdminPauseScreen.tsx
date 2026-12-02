@@ -1,4 +1,3 @@
-// [목적] 휴회 연간 현황·개별 승인·사유 있는 거절·조건부 일괄 승인을 제공합니다.
 import {useAdmin} from '../state/AdminContext';
 import {useEffect,useRef,useState,type ComponentProps} from 'react';
 import {ActivityIndicator,Modal,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
@@ -7,6 +6,8 @@ import {ApiError,makeCommandKey,type PauseRequest} from '../api/authApi';
 import {memberStyles as ui} from '../components/memberStyles';
 import {pauseLabels} from '../components/MemberPausePanel';
 import {colors} from '../theme/warmWellness';
+// 대상: AdminPauseScreen()
+// 휴회 연간 현황·개별 승인·사유 있는 거절·조건부 일괄 승인을 제공합니다.
 export function AdminPauseScreen(){
   const {updatePauseCount}=useAdmin();
   const [items,setItems]=useState<PauseRequest[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
@@ -25,6 +26,7 @@ export function AdminPauseScreen(){
     try{const result=await authApi.approvePauses(targets,key);keys.current.delete(identity);setBatch(null);setMessage(`${result.approvedCount}건을 일괄 승인했습니다. 겹친 예약 ${result.cancelledBookings}건은 무차감 취소했습니다.`);await refresh();}
     catch(e){if(e instanceof ApiError&&e.status!==0)keys.current.delete(identity);setError(e instanceof Error?e.message:'일괄 승인하지 못했어요.');}finally{pending.current=false;setBusy(false);}
   }
+  // 대상: deleteProcessed()
   // [기능] 관리자 목록에서만 삭제하며 승인된 이용권 연장과 회원의 휴회 사용 이력은 유지합니다.
   async function deleteProcessed(){
     if(pending.current||!deleting?.length)return;pending.current=true;setBusy(true);setError('');setMessage('');
@@ -32,6 +34,7 @@ export function AdminPauseScreen(){
     try{const result=await authApi.deleteProcessedPauses(targets,key);keys.current.delete(identity);setDeleting(null);setMessage(`처리 완료 신청 ${result.deletedCount}건을 관리자 목록에서 삭제했습니다.`);await refresh();}
     catch(e){if(e instanceof ApiError&&e.status!==0)keys.current.delete(identity);setError(e instanceof Error?e.message:'삭제하지 못했어요.');}finally{pending.current=false;setBusy(false);}
   }
+  // 대상: requestedPeriod()
   // [기능] 신청 기간을 강조하고 누적 현황은 배경 없는 작은 보조 문구로 표시합니다.
   function requestedPeriod(item:PauseRequest){return <View style={{padding:16,gap:4,borderRadius:10,backgroundColor:colors.congestion}}><Text style={ui.body}>{item.from} ~ {item.until}</Text><Text style={ui.body}>신청 {item.days}일</Text></View>;}
   function usage(item:PauseRequest){return item.annualUsage?.map(year=><View key={year.year} style={{gap:3}}>{(item.annualUsage?.length??0)>1&&<Text style={ui.caption}>{year.year}년</Text>}<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:16,rowGap:3}}><Text style={ui.caption}>승인 대기일 {year.pendingDays}일</Text><Text style={ui.caption}>누적 사용일 {year.usedDays}/30일</Text><Text style={ui.caption}>누적 신청일 {year.totalDays}/30일</Text></View></View>);}

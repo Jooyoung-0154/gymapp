@@ -1,4 +1,3 @@
-// [목적] 달력에서 선택한 날짜의 시간표 예외를 저장하거나 주간 설정으로 복원합니다.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native';
 import { authApi } from '../api/client';
@@ -11,6 +10,8 @@ import { colors } from '../theme/warmWellness';
 import { TrainerDayFields } from './TrainerDayFields';
 import { InfoTip } from './InfoTip';
 
+// 대상: TrainerDateScheduleEditor()
+// 달력에서 선택한 날짜의 시간표 예외를 저장하거나 주간 설정으로 복원합니다.
 export function TrainerDateScheduleEditor({trainerId, days, weeklySaved, onBusyChange, disabled}: {trainerId: string; days: TrainerScheduleDay[]; weeklySaved: boolean; disabled: boolean; onBusyChange: (busy: boolean) => void}) {
   const today = calendarToday();
   const current: CalendarMonth = {year: Number(today.slice(0,4)), month: Number(today.slice(5,7))};

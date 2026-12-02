@@ -1,4 +1,5 @@
--- [목적] 앱 내부 알림·수신 설정과 설정 동시 변경 버전을 준비합니다.
+-- 대상: 015_notifications_runtime.sql
+-- 앱 내부 알림·수신 설정과 설정 동시 변경 버전을 준비합니다.
 BEGIN;
 INSERT INTO gym.notification_types(code,push_title,push_body) VALUES('JOURNAL','일지 알림','새 수업 일지가 있습니다') ON CONFLICT DO NOTHING;
 INSERT INTO gym.notification_types(code,push_title,push_body) VALUES

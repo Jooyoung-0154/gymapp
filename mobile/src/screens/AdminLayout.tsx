@@ -1,4 +1,3 @@
-// [목적] 앱 전용 관리자 레이아웃입니다. 웹은 AdminLayout.web.tsx를 사용하고 회원 데이터와 동작은 공통 제공자를 사용합니다.
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +7,8 @@ import { useAuth } from '../state/AuthContext';
 import { adminBackTarget, adminTabs, adminTabSelected } from '../utils/adminNavigation';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: AdminLayout()
+// 앱 전용 관리자 레이아웃입니다. 웹은 AdminLayout.web.tsx를 사용하고 회원 데이터와 동작은 공통 제공자를 사용합니다.
 export function AdminLayout() { return <AdminProvider><AdminAppShell /></AdminProvider>; }
 function AdminAppShell() {
   const insets = useSafeAreaInsets();

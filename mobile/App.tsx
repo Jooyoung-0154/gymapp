@@ -7,7 +7,6 @@ import { ScrollView as PostScroll } from 'react-native';
 import { TrainerWorkspaceScreen } from './src/screens/TrainerWorkspaceScreen';
 import { AdminPauseScreen } from './src/screens/AdminPauseScreen';
 import { AdminPtScreen } from './src/screens/AdminPtScreen';
-// [목적] App.tsx 파일: 앱의 시작 화면입니다. 글꼴과 안전 영역을 준비하고, 로그인 확인 결과에 따라 로그인 화면 또는 회원 탭을 보여 줍니다.
 import { accountDestination } from './src/utils/authDestination';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
@@ -27,10 +26,13 @@ import { adminSections } from './src/utils/adminNavigation';
 import { EntryQrScreen } from './src/screens/EntryQrScreen';
 import { AdminFacilitySettingsScreen } from './src/screens/AdminFacilitySettingsScreen';
 
-// [기능] App 함수: 글꼴 로딩이 끝나면 인증 제공자를 연결합니다. 웹의 넓은 화면에서는 휴대폰 크기 프레임을 사용합니다.
+// 대상: App()
+// 실행 환경에 맞는 라우터 안에서 앱 화면을 시작합니다.
 export default function App() {
   return <AppRouter><ApplicationFrame /></AppRouter>;
 }
+// 대상: ApplicationFrame()
+// 글꼴을 준비한 뒤 인증 제공자를 연결합니다. 넓은 웹 화면에서는 관리자와 트레이너 경로에 더 넓은 프레임을 사용합니다.
 function ApplicationFrame() {
   const [loaded, error] = useFonts({
     NotoSansKR_400Regular: require('@expo-google-fonts/noto-sans-kr/400Regular/NotoSansKR_400Regular.ttf'),
@@ -55,6 +57,7 @@ function ApplicationFrame() {
     </SafeAreaProvider>
   );
 }
+// 대상: styles
 // [구성] styles 변수: 화면 요소의 색상·크기·간격을 정의합니다. 컴포넌트의 style 속성에서 이름으로 참조합니다.
 const styles = StyleSheet.create({
   canvas: { flex: 1, backgroundColor: colors.background },
@@ -65,7 +68,8 @@ const styles = StyleSheet.create({
   error: { fontSize: 14, lineHeight: 24, color: colors.ink, textAlign: 'center', padding: 24 },
 });
 
-// [기능] AuthenticatedApp 함수: 세션 확인 중에는 로딩을 표시하고, 계정 유무에 따라 회원 탭과 로그인 화면을 나눕니다.
+// 대상: AuthenticatedApp()
+// 세션과 역할에 따라 로그인, 닉네임 설정, 회원, 트레이너, 관리자 화면으로 연결합니다.
 function AuthenticatedApp({ desktop }: { desktop: boolean }) {
   const { account, checking, withdrawalReceipt } = useAuth();
   const location = useLocation();

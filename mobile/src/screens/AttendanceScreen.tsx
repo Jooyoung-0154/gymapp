@@ -1,5 +1,4 @@
 import { useStreak } from '../hooks/useStreak';
-// [목적] AttendanceScreen은 로그인한 회원의 월별 실제 출석을 조회합니다. 연속 출석·보상도 본인 API를 사용합니다.
 import { CalendarLegend, marks } from '../components/CalendarLegend';
 import { calendarToday } from '../utils/calendarToday';
 import { useAttendance } from '../hooks/useAttendance';
@@ -14,6 +13,8 @@ import { colors, fonts, layout } from '../theme/warmWellness';
 const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
 
 
+// 대상: AttendanceScreen()
+// AttendanceScreen은 로그인한 회원의 월별 실제 출석을 조회합니다. 연속 출석·보상도 본인 API를 사용합니다.
 export function AttendanceScreen({ active = true }: { active?: boolean }) {
   const insets = useSafeAreaInsets();
   const streak = useStreak(active);
@@ -100,6 +101,7 @@ export function AttendanceScreen({ active = true }: { active?: boolean }) {
   );
 }
 
+// 대상: styles
 // [구성] styles 변수: 화면 요소의 색상·크기·간격을 정의합니다. 컴포넌트의 style 속성에서 이름으로 참조합니다.
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
@@ -150,5 +152,4 @@ const styles = StyleSheet.create({
   rewardLabel: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 22, color: colors.readableMuted },
   rewardValue: { fontFamily: fonts.bold, fontSize: 15, lineHeight: 22, color: colors.primary },
   policy: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 18, color: colors.readableMuted, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12 },
-  example: { fontFamily: fonts.regular, fontSize: 11, lineHeight: 19, color: colors.readableMuted, paddingHorizontal: 4 },
 });

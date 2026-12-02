@@ -1,9 +1,10 @@
-// [목적] 현재 만료일에 선택한 기간을 누적하고 처음에는 시작일을 포함해 계산합니다.
 import { Pressable, Text, View } from 'react-native';
 import { membershipExpiry, type MembershipDuration } from '../utils/adminNavigation';
 import { memberStyles as ui } from './memberStyles';
 import { InfoTip } from './InfoTip';
 
+// 대상: MembershipDurationButtons()
+// 현재 만료일에 선택한 기간을 누적하고 처음에는 시작일을 포함해 계산합니다.
 export function MembershipDurationButtons({startsOn, expiresOn, disabled, onSelect}: {startsOn: string; expiresOn: string; disabled: boolean; onSelect: (expiresOn: string) => void}) {
   return <View style={{gap:10,zIndex:2}}>
     <View style={[ui.row,{justifyContent:'flex-start',gap:6}]}><Text style={ui.caption}>기간 빠른 선택</Text><InfoTip text="시작일을 먼저 입력해 주세요. 만료일이 없으면 시작일을 포함해 계산하고, 만료일이 있으면 그 다음 날부터 선택한 기간을 누적해요. 만료일을 비우면 시작일부터 다시 계산할 수 있어요." /></View>

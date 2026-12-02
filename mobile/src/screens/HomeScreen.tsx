@@ -4,7 +4,6 @@ import { useOccupancy } from '../hooks/useOccupancy';
 import { useNavigate } from '../navigation/router';
 import { useAuth } from '../state/AuthContext';
 import { useMembership } from '../hooks/useMembership';
-// [목적] HomeScreen.tsx 파일: 혼잡도·이용권·출석 요약과 다음 예약을 보여 줍니다. 혼잡도·이용권·QR·연속 출석은 실제 API를 사용하고 예약 요약도 실제 API를 사용합니다.
 import { StreakProgress } from '../components/StreakProgress';
 
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -16,6 +15,8 @@ import { colors, fonts, layout } from '../theme/warmWellness';
 import { useBookingPreview } from '../state/BookingPreviewContext';
 import { heldCredits, dateLabel, endTime, startsAt } from '../utils/bookingPreview';
 
+// 대상: HomeScreen()
+// 현재 혼잡도, 시설 이용권, 연속 출석, 다음 PT 예약을 보여 주고 입장 QR 화면으로 연결합니다.
 export function HomeScreen({ onOpenBookings, onOpenAttendance, onOpenMy, active = true }: { active?: boolean; onOpenBookings: () => void; onOpenAttendance: () => void; onOpenMy: () => void }) {
   const occupancy = useOccupancy(active);
   const navigate = useNavigate();
@@ -92,6 +93,7 @@ export function HomeScreen({ onOpenBookings, onOpenAttendance, onOpenMy, active 
   );
 }
 
+// 대상: styles
 // [구성] styles 변수: 화면 요소의 색상·크기·간격을 정의합니다. 컴포넌트의 style 속성에서 이름으로 참조합니다.
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },

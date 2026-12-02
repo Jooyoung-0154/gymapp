@@ -1,9 +1,7 @@
-// [목적] index.ts 파일: Expo가 App 컴포넌트를 앱의 진입점으로 등록하는 파일입니다.
 import { registerRootComponent } from 'expo';
 
 import App from './App';
 
-// registerRootComponent calls AppRegistry.registerComponent('main', () => App);
-// It also ensures that whether you load the app in Expo Go or in a native build,
-// the environment is set up appropriately
+// 대상: registerRootComponent(App)
+// Expo Go와 네이티브 빌드에서 App을 루트 컴포넌트로 등록합니다.
 registerRootComponent(App);

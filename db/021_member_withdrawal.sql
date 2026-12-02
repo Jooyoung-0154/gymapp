@@ -1,4 +1,5 @@
--- [목적] 웹 서버에 비공개 파기 대장 전체 권한을 주지 않고 본인 탈퇴 접수증만 생성합니다.
+-- 대상: 021_member_withdrawal.sql
+-- 웹 서버에 비공개 파기 대장 전체 권한을 주지 않고 본인 탈퇴 접수증만 생성합니다.
 BEGIN;
 CREATE OR REPLACE FUNCTION gym.enqueue_member_withdrawal(p_account_id bigint)
 RETURNS TABLE(request_id bigint,requested_at timestamptz,target_complete_at timestamptz)

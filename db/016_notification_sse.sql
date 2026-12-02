@@ -1,4 +1,5 @@
--- [목적] 알림 저장·읽음 변경의 커밋 뒤에만 SSE 서버를 깨웁니다. 본문·세션 토큰은 전송하지 않습니다.
+-- 대상: 016_notification_sse.sql
+-- 알림 저장·읽음 변경의 커밋 뒤에만 SSE 서버를 깨웁니다. 본문·세션 토큰은 전송하지 않습니다.
 BEGIN;
 CREATE OR REPLACE FUNCTION gym.notify_inbox_changed() RETURNS trigger
 LANGUAGE plpgsql AS $$

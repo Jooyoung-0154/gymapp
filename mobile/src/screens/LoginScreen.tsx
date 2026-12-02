@@ -1,10 +1,11 @@
-// [목적] LoginScreen.tsx 파일: 전화번호와 비밀번호를 입력받아 인증 상태에 로그인 처리를 요청하고, 진행 상태와 실패 메시지를 표시합니다.
 import { useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { authApi } from '../api/client';
 import { useAuth } from '../state/AuthContext';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: LoginScreen()
+// 전화번호와 비밀번호를 입력받아 인증 상태에 로그인 처리를 요청하고, 진행 상태와 실패 메시지를 표시합니다.
 export function LoginScreen() {
   const { login, error: connectionError, notice: accountNotice, restore } = useAuth();
   const [registering, setRegistering] = useState(false);
@@ -47,6 +48,7 @@ export function LoginScreen() {
     </ScrollView>
   </KeyboardAvoidingView>;
 }
+// 대상: styles
 // [구성] styles 변수: 화면 요소의 색상·크기·간격을 정의합니다. 컴포넌트의 style 속성에서 이름으로 참조합니다.
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },

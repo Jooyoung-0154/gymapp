@@ -1,4 +1,5 @@
-# [목적] 개인정보 작업 명령의 DB 연결과 AES-GCM 처리를 공유합니다. 비밀값·원문은 출력하지 않습니다.
+# 대상: privacy-worker-common.ps1
+# 개인정보 작업 명령의 DB 연결과 AES-GCM 처리를 공유합니다. 비밀값·원문은 출력하지 않습니다.
 #Requires -Version 7.2
 function ConvertTo-PrivacySqlText([string]$Value) {
     $hex = [Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($Value)).ToLowerInvariant()

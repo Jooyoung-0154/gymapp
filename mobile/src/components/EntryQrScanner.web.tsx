@@ -1,4 +1,3 @@
-// [목적] 브라우저 카메라 영상을 기기 안에서 해독하며 촬영 영상을 저장·업로드하지 않습니다.
 import {useEffect, useRef, useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import jsQR from 'jsqr';
@@ -6,6 +5,8 @@ import {useForeground} from '../hooks/useForeground';
 import {adminOperationsStyles as ui} from './adminOperationsStyles';
 import type {EntryQrScannerProps} from './EntryQrScanner.types';
 
+// 대상: EntryQrScanner()
+// 브라우저 카메라 영상을 기기 안에서 해독하며 촬영 영상을 저장·업로드하지 않습니다.
 export function EntryQrScanner({disabled, status, onScan}: EntryQrScannerProps) {
   const [started, setStarted] = useState(false), [ready, setReady] = useState(false);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
@@ -33,6 +34,7 @@ export function EntryQrScanner({disabled, status, onScan}: EntryQrScannerProps) 
         : '카메라를 열지 못했어요. 카메라 연결과 브라우저 권한을 확인해 주세요.');
       setStarted(false);
     }
+    // 대상: readFrame()
     // [처리 흐름] 최신 콜백·정지 상태를 참조해 인식 직후 중복 프레임의 추가 요청을 막습니다.
     function readFrame() {
       if (disposed || !element || !context) return;

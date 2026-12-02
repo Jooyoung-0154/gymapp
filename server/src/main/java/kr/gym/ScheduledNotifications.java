@@ -1,4 +1,3 @@
-// [목적] 시점이 도래한 예약·시설 만료 작업을 최신 원본과 대조한 뒤 알림함으로 확정합니다.
 package kr.gym;
 
 import java.sql.Timestamp;
@@ -9,8 +8,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+// 대상: ScheduledNotifications
+// 시점이 도래한 예약·시설 만료 작업을 최신 원본과 대조한 뒤 알림함으로 확정합니다.
 @Service
 class ScheduledNotifications {
+    // 대상: db
     // [정의] 60초 주기 실행의 지연 여유는 90초입니다. 기동 전 도래했거나 오래 지난 예정은 소급하지 않습니다.
     private final JdbcTemplate db;private final SecurityTools crypto;private final TransactionTemplate transactions;
     private final Clock clock;private final Instant startedAt;
@@ -28,6 +30,7 @@ class ScheduledNotifications {
         }
         return count;
     }
+    // 대상: materialize()
     // [처리 흐름] 회원 → 트레이너 → 원본 → 작업 순서로 잠가 예약·휴회·보상 변경과 발송의 순서를 확정합니다.
     private boolean materialize(Map<String,Object> candidate){
         db.queryForList("SELECT id FROM gym.members WHERE id=? FOR UPDATE",candidate.get("member_id"));
@@ -46,6 +49,7 @@ class ScheduledNotifications {
     }
     private boolean activeRecipient(Map<String,Object> job){return Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM gym.accounts WHERE id=? AND status='ACTIVE')",Boolean.class,job.get("recipient_account_id")));}
     private boolean sameVersion(Map<String,Object> job,Map<String,Object> source){return ((Number)job.get("source_version")).intValue()==((Number)source.get("version")).intValue();}
+    // 대상: bookingMessage()
     // [기능] 예약 상태·현재 시간·원본 버전·실제 수신자·트레이너 활성 상태를 발송 직전에 다시 검사합니다.
     private String bookingMessage(Map<String,Object> job,Map<String,Object> booking,Instant now){
         Instant start=BookingService.instant(booking.get("starts_at")),due=BookingService.instant(job.get("scheduled_at"));
@@ -54,6 +58,7 @@ class ScheduledNotifications {
         boolean recipient=Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM gym.members m JOIN gym.trainers t ON t.id=? WHERE m.id=? AND m.status='ACTIVE' AND t.status='ACTIVE' AND (m.account_id=? OR t.account_id=?))",Boolean.class,booking.get("trainer_id"),booking.get("member_id"),job.get("recipient_account_id"),job.get("recipient_account_id")));
         return recipient?hours+"시간 전 알림 · "+BookingService.notificationTime(start)+" PT 수업이 예정돼 있어요.":null;
     }
+    // 대상: facilityMessage()
     // [기능] 휴회·보상으로 달라진 만료일과 연속 갱신을 확인해 이전 계약의 만료 경고를 막습니다.
     private String facilityMessage(Map<String,Object> job,Map<String,Object> pass){
         if(!"FACILITY_EXPIRY".equals(job.get("type_code"))||!"REGISTERED".equals(pass.get("status"))||!sameVersion(job,pass)||!activeRecipient(job))return null;

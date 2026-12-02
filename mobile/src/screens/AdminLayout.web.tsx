@@ -1,4 +1,3 @@
-// [목적] 관리자 전용 레이아웃입니다. 상단 메뉴는 유지하고 기능별 하위 경로를 Outlet에 표시합니다.
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Outlet, useLocation, useNavigate } from '../navigation/router';
@@ -8,6 +7,8 @@ import { useAuth } from '../state/AuthContext';
 import { adminTabs, adminTabSelected } from '../utils/adminNavigation';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: AdminLayout()
+// 관리자 전용 레이아웃입니다. 상단 메뉴는 유지하고 기능별 하위 경로를 Outlet에 표시합니다.
 export function AdminLayout() { return <AdminProvider><AdminShell /></AdminProvider>; }
 function AdminShell() {
   const { account, logout } = useAuth();

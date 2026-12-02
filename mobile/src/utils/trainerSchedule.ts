@@ -1,4 +1,5 @@
-// [목적] 일괄 설정을 요일별로 복사하고 선택 날짜에 적용할 기본 설정을 찾습니다.
+// 대상: applyBulkSchedule(), scheduleForDate()
+// 일괄 설정을 요일별로 복사하고 선택 날짜에 적용할 기본 설정을 찾습니다.
 import type { TrainerScheduleDay } from '../api/authApi';
 
 export function applyWorkingHours(days: TrainerScheduleDay[], startsAt: string, endsAt: string): TrainerScheduleDay[] {

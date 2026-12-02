@@ -1,4 +1,5 @@
-# [목적] 웹 서버와 분리된 작업자 계정·함수·로컬 비밀 설정만 준비합니다. 파기 작업은 실행하지 않습니다.
+# 대상: prepare-privacy-worker.ps1
+# 웹 서버와 분리된 작업자 계정·함수·로컬 비밀 설정만 준비합니다. 파기 작업은 실행하지 않습니다.
 #Requires -Version 7.2
 param([string]$OwnerConfig)
 $ErrorActionPreference = 'Stop'

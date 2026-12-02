@@ -1,11 +1,10 @@
-// [목적] 운영자의 트레이너 등록·담당 배정·PT 횟수·시간표 설정을 처리합니다.
 package kr.gym;
 import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/** 운영자가 실제 PT 이용권·담당·공개 시간을 준비한다. */
+/** 대상: PtAdminService — 운영자의 트레이너 등록·담당 배정·PT 횟수·시간표 설정을 처리합니다. */
 @Service
 class PtAdminService {
     private final JdbcTemplate db; private final SecurityTools crypto; private final FacilityService facility;
@@ -16,6 +15,7 @@ class PtAdminService {
         var trainers=db.queryForList("SELECT t.id,a.display_name_ciphertext,a.phone_ciphertext FROM gym.trainers t JOIN gym.accounts a ON a.id=t.account_id WHERE t.status='ACTIVE' AND a.status='ACTIVE' ORDER BY t.id");
         return Map.of("accounts",List.of(),"trainers",trainers.stream().map(a->Map.of("id",a.get("id").toString(),"name",crypto.decrypt((byte[])a.get("display_name_ciphertext")),"phone",crypto.decrypt((byte[])a.get("phone_ciphertext")))).toList());
     }
+    // 대상: searchPeople()
     // [기능] 개인정보는 암호화 상태로 보관하고 검색 비교는 서버에서만 수행합니다.
     Map<String,Object> searchPeople(AuthService.Actor actor,String kind,String query) {
         operator(actor);
@@ -48,6 +48,7 @@ class PtAdminService {
         db.update("INSERT INTO gym.account_roles(account_id,role,granted_by) VALUES(?::bigint,'TRAINER',?::bigint) ON CONFLICT DO NOTHING",account,actor.id());
         return AuthService.Reply.ok(Map.of("trainerId",id.toString()));
     }
+    // 대상: register()
     // [기능] PT 횟수와 부여 원장을 저장하며 미지정 회원에게만 최초 담당을 연결합니다.
     AuthService.Reply register(AuthService.Actor actor,Map<String,Object> body,String key) {
         operator(actor);String account=AuthService.id(AuthService.text(body,"accountId",19)),trainer=AuthService.id(AuthService.text(body,"trainerId",19));
@@ -68,12 +69,14 @@ class PtAdminService {
         if(assignment.isEmpty())db.update("INSERT INTO gym.trainer_assignments(member_id,trainer_id,effective_from,changed_by,reason) VALUES(?::bigint,?::bigint,now(),?::bigint,'PT 이용권 담당 지정')",member,trainer,actor.id());
         return AuthService.Reply.ok(Map.of("ptPassId",id.toString()));
     }
+    // 대상: assignment()
     // [기능] 현재 유효한 담당 배정을 조회하며 미지정이면 빈 식별자를 반환합니다.
     Map<String,Object> assignment(AuthService.Actor actor,String account){
         operator(actor);AuthService.id(account);
         var rows=db.queryForList("SELECT t.id trainer_id,x.id assignment_id,a.display_name_ciphertext FROM gym.trainer_assignments x JOIN gym.members m ON m.id=x.member_id JOIN gym.trainers t ON t.id=x.trainer_id JOIN gym.accounts a ON a.id=t.account_id WHERE m.account_id=?::bigint AND x.effective_from<=clock_timestamp() AND (x.effective_until IS NULL OR x.effective_until>clock_timestamp())",account);
         if(rows.isEmpty())return Map.of("assignmentId","","trainerId","","trainerName","미지정");var row=rows.getFirst();return Map.of("assignmentId",row.get("assignment_id").toString(),"trainerId",row.get("trainer_id").toString(),"trainerName",crypto.decrypt((byte[])row.get("display_name_ciphertext")));
     }
+    // 대상: assign()
     // [기능] 조회 당시 배정 ID를 재검사하고 기존 배정을 종료한 뒤 새 담당 이력을 저장합니다.
     AuthService.Reply assign(AuthService.Actor actor,Map<String,Object> body){
         operator(actor);String account=AuthService.id(AuthService.text(body,"accountId",19)),trainer=AuthService.id(AuthService.text(body,"trainerId",19));

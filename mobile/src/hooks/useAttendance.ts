@@ -1,9 +1,10 @@
-// [목적] useAttendance는 월별 출석 조회의 로딩·실패·재시도를 관리합니다.
 import { useEffect, useState } from 'react';
 import { authApi } from '../api/client';
 import { ApiError, type AttendanceMonth } from '../api/authApi';
 import { useAuth } from '../state/AuthContext';
 
+// 대상: useAttendance()
+// useAttendance는 월별 출석 조회의 로딩·실패·재시도를 관리합니다.
 export function useAttendance(month: string, visible = true) {
   const { expireSession } = useAuth();
   const [result, setResult] = useState<AttendanceMonth | null>(null);

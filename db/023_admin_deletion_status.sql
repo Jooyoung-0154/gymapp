@@ -1,4 +1,5 @@
--- [목적] 운영자에게 탈퇴/파기 상태만 투영합니다. 비공개 원문·키·직접 테이블 권한은 제공하지 않습니다.
+-- 대상: 023_admin_deletion_status.sql
+-- 운영자에게 탈퇴/파기 상태만 투영합니다. 비공개 원문·키·직접 테이블 권한은 제공하지 않습니다.
 BEGIN;
 CREATE OR REPLACE FUNCTION gym.admin_deletion_status(p_operator bigint,p_before bigint DEFAULT 9223372036854775807,p_open_only boolean DEFAULT true,p_request bigint DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$

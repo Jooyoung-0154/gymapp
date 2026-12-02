@@ -1,4 +1,3 @@
-// [목적] 관리자 사진 선택·첨부 삭제와 권한 검사 URL을 사용하는 이미지 표시를 담당합니다.
 import {useRef,useState} from 'react';
 import {ActivityIndicator,Image,Pressable,Text,View} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -7,9 +6,12 @@ import {ApiError,makeCommandKey,type GymPost} from '../api/authApi';
 import {useAuth} from '../state/AuthContext';
 import {memberStyles as ui} from './memberStyles';
 import {colors} from '../theme/warmWellness';
+// 대상: PostImagePanel()
+// 관리자 사진 선택·첨부 삭제와 권한 검사 URL을 사용하는 이미지 표시를 담당합니다.
 export function PostImagePanel({post,admin,disabled,onChange,onBusyChange}:{post:GymPost;admin:boolean;disabled:boolean;onChange:(post:GymPost)=>void;onBusyChange:(busy:boolean)=>void}){
  const {expireSession}=useAuth();const [busy,setBusy]=useState(false),[error,setError]=useState(''),[failed,setFailed]=useState<string[]>([]);
  const pending=useRef(false),retry=useRef<{image:string|null;base64?:string;version:number;key:string}|null>(null);
+ // 대상: change()
  // [처리 흐름] 응답 유실 시 사진과 버전을 유지해 같은 요청만 재확인하고 새 첨부는 잠시 막습니다.
  async function change(image:string|null,repeat=false){
   if(pending.current||disabled)return;pending.current=true;setBusy(true);onBusyChange(true);setError('');

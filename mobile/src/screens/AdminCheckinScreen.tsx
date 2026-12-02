@@ -1,4 +1,3 @@
-// [목적] 운영자 세션에 연결된 카메라·QR 리더기로 실제 회원 출석을 인증합니다.
 import {useEffect, useRef, useState, type ComponentRef} from 'react';
 import {ActivityIndicator, Pressable, ScrollView, Text, TextInput, View} from 'react-native';
 import {authApi} from '../api/client';
@@ -9,8 +8,11 @@ import {adminOperationsStyles as ui} from '../components/adminOperationsStyles';
 import {colors} from '../theme/warmWellness';
 import {useAuth} from '../state/AuthContext';
 
+// 대상: Phase
 // [정의] 결과 불명 상태에서는 원래 출석 요청의 결과를 먼저 확인합니다.
 type Phase = 'ready' | 'pending' | 'success' | 'rejected' | 'uncertain';
+// 대상: AdminCheckinScreen()
+// 운영자 세션에 연결된 카메라·QR 리더기로 실제 회원 출석을 인증합니다.
 export function AdminCheckinScreen() {
   const {expireSession} = useAuth();
   const [deviceId, setDeviceId] = useState(''), [token, setToken] = useState('');
@@ -47,6 +49,7 @@ export function AdminCheckinScreen() {
       setError(cause instanceof Error ? cause.message : '스캐너를 준비하지 못했어요.');
     } finally {starting.current = false; if (mounted.current) setRegistering(false);}
   }
+  // 대상: scan()
   // [기능] 카메라와 키보드 입력을 같은 처리 경로로 연결하고 서버 응답으로만 성공을 확정합니다.
   async function scan(value: string, retry = false) {
     if (!session.current || submitting.current || (!retry && !accepting.current)) return;

@@ -1,4 +1,5 @@
-# [목적] PostgreSQL의 접속 준비 상태를 먼저 확인해 이미 가동·복구 중인 서버의 중복 기동을 방지합니다.
+# 대상: dev-db-lifecycle.ps1
+# PostgreSQL의 접속 준비 상태를 먼저 확인해 이미 가동·복구 중인 서버의 중복 기동을 방지합니다.
 function Test-DevPostgresPidStale {
     param([Parameter(Mandatory)][string]$PidFile)
     if (!(Test-Path -LiteralPath $PidFile)) { return $true }

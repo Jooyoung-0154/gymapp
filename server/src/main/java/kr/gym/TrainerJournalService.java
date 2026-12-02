@@ -1,17 +1,20 @@
-// [목적] 로그인한 트레이너 본인의 완료 수업만 일지 작성·수정하도록 검증하고 암호화합니다.
 package kr.gym;
 import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+// 대상: TrainerJournalService
+// 로그인한 트레이너 본인의 완료 수업만 일지 작성·수정하도록 검증하고 암호화합니다.
 class TrainerJournalService {
     final JdbcTemplate db;final SecurityTools crypto;
     TrainerJournalService(JdbcTemplate db,SecurityTools crypto){this.db=db;this.crypto=crypto;}
+    // 대상: trainer()
     // [기능] 요청 본문이 아닌 로그인 계정에서 활성 트레이너 ID를 구해 타인 ID 위조를 막습니다.
     private String trainer(AuthService.Actor actor){
         if(actor==null||!actor.roles().contains("TRAINER"))throw new ApiError(403,"ACCESS_DENIED","트레이너 계정으로 로그인해 주세요.");
         var rows=db.queryForList("SELECT t.id FROM gym.trainers t JOIN gym.accounts a ON a.id=t.account_id WHERE a.id=?::bigint AND t.status='ACTIVE' AND a.status='ACTIVE'",actor.id());
         if(rows.isEmpty())throw new ApiError(403,"TRAINER_INACTIVE","활성 트레이너 계정이 아니에요.");return rows.getFirst().get("id").toString();
     }
+    // 대상: lessons()
     // [기능] 끝난 본인 수업만 반환하고 제한된 일지 본문은 노출하지 않습니다.
     Map<String,Object> lessons(AuthService.Actor actor){
         String trainer=trainer(actor);var rows=db.queryForList("SELECT b.*,a.display_name_ciphertext,a.status member_account_status,j.body_ciphertext,j.status journal_status,j.version journal_version FROM gym.pt_bookings b JOIN gym.members m ON m.id=b.member_id JOIN gym.accounts a ON a.id=m.account_id LEFT JOIN gym.pt_journals j ON j.booking_id=b.id WHERE a.status<>'WITHDRAWN' AND b.trainer_id=?::bigint AND b.status IN ('CONFIRMED','ENDED') AND b.ends_at<=now() ORDER BY b.starts_at DESC",trainer);
@@ -20,6 +23,7 @@ class TrainerJournalService {
             var result=new LinkedHashMap<String,Object>();result.put("id",row.get("id").toString());result.put("memberName",crypto.decrypt((byte[])row.get("display_name_ciphertext")));result.put("date",BookingService.local(BookingService.instant(row.get("starts_at"))).toLocalDate().toString());result.put("time",BookingService.local(BookingService.instant(row.get("starts_at"))).toLocalTime().toString());result.put("durationMinutes",Duration.between(BookingService.instant(row.get("starts_at")),BookingService.instant(row.get("ends_at"))).toMinutes());result.put("journal",visible?crypto.decrypt((byte[])row.get("body_ciphertext")):"");result.put("version",row.get("journal_version")==null?0:row.get("journal_version"));result.put("attended","ATTENDED".equals(row.get("outcome")));result.put("editable",!"NO_SHOW".equals(row.get("outcome"))&&"ACTIVE".equals(row.get("member_account_status"))&&(row.get("journal_status")==null||visible));return result;
         }).toList());
     }
+    // 대상: save()
     // [기능] 본인 완료 수업·일지 버전을 검사한 뒤 암호화 본문과 수정 이력을 함께 저장합니다.
     AuthService.Reply save(AuthService.Actor actor,String id,Map<String,Object> body){
         String trainer=trainer(actor);String text=AuthService.text(body,"body",5000).strip();int size=text.codePointCount(0,text.length());

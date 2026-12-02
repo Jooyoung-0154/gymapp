@@ -1,4 +1,5 @@
-# [목적] 별도 DB 계정으로 탈퇴 한 건의 실제 원본 자료 파기를 실행합니다. 기본 동작은 대상 조회뿐입니다.
+# 대상: run-privacy-worker.ps1
+# 별도 DB 계정으로 탈퇴 한 건의 실제 원본 자료 파기를 실행합니다. 기본 동작은 대상 조회뿐입니다.
 #Requires -Version 7.2
 param([long]$RequestId=0,[switch]$Execute,[string]$WorkerConfig)
 $ErrorActionPreference = 'Stop'

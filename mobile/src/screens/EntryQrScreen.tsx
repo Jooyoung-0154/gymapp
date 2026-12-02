@@ -1,4 +1,3 @@
-// [목적] 회원의 일회용 입장 QR을 표시합니다. 30초마다 갱신하고 앱이 배경으로 가거나 통신 상태를 확인하지 못하면 QR을 숨깁니다.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useForeground } from '../hooks/useForeground';
@@ -10,6 +9,8 @@ import { EntryQrImage } from '../components/EntryQrImage';
 import { useAuth } from '../state/AuthContext';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: EntryQrScreen()
+// 회원의 일회용 입장 QR을 표시합니다. 30초마다 갱신하고 앱이 배경으로 가거나 통신 상태를 확인하지 못하면 QR을 숨깁니다.
 export function EntryQrScreen() {
   const insets = useSafeAreaInsets();
   const navigate = useNavigate();

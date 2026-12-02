@@ -1,4 +1,3 @@
-// [목적] 예약·변경·취소와 종료 후 횟수 차감을 회원 잠금 안에서 처리합니다.
 package kr.gym;
 
 import java.sql.Timestamp;
@@ -8,7 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 예약·확보·종료 차감을 회원 행 잠금과 기존 원장/중복 제약 안에서 처리한다. */
+/** 대상: BookingService — 예약·변경·취소와 종료 후 횟수 차감을 회원 잠금 안에서 처리합니다. */
 @Service
 class BookingService {
     private final JdbcTemplate db; private final SecurityTools crypto; private final FacilityService facility; private final Clock clock;
@@ -29,6 +28,7 @@ class BookingService {
     private List<Map<String,Object>> passes(String member) {
         return db.queryForList("SELECT * FROM gym.pt_passes WHERE member_id=?::bigint AND status='REGISTERED' ORDER BY id FOR UPDATE",member);
     }
+    // 대상: summary()
     // [기능] 종료 수업 정산 후 서버 기준 잔여·현재 예약 횟수와 공개 시간대를 조회합니다.
     @Transactional public Map<String,Object> summary(AuthService.Actor actor,String month) {
         String member=member(actor);settle(member);
@@ -75,6 +75,7 @@ class BookingService {
     /** 변경 명령은 AuthService.operation 트랜잭션 안에서만 호출한다. 모든 실패 검증은 기록 변경 전 수행한다. */
     AuthService.Reply create(AuthService.Actor actor,Map<String,Object> body,String key) { return reserve(actor,null,body,key); }
     AuthService.Reply move(AuthService.Actor actor,String id,Map<String,Object> body,String key) { return reserve(actor,id,body,key); }
+    // 대상: reserve()
     // [기능] 회원·이용권 잠금 후 시간표와 중복 예약을 재검사하고 PT 횟수를 확보합니다.
     private AuthService.Reply reserve(AuthService.Actor actor,String id,Map<String,Object> body,String key) {
         String member=member(actor);settle(member);var passRows=passes(member);
@@ -109,6 +110,7 @@ class BookingService {
         new NotificationService(db,crypto).booking(bookingId,old==null?"PT_BOOKED":"PT_CHANGED","booking:"+bookingId+":"+key,notificationTime(start)+" PT 예약이 "+(old==null?"확정":"변경")+"됐어요.");
         return AuthService.Reply.ok(Map.of("booking",booking(owned(member,bookingId))));
     }
+    // 대상: cancel()
     // [기능] 24시간 기준으로 취소를 판정하며 일찍 취소하면 확보분을 즉시 반환합니다.
     AuthService.Reply cancel(AuthService.Actor actor,String id,Map<String,Object> body,String key) {
         String member=member(actor);settle(member);passes(member);var old=owned(member,id);version(old,body);
@@ -138,6 +140,7 @@ class BookingService {
     private void event(String id,String type,String actor,String key,String slotId) {
         db.update("INSERT INTO gym.pt_booking_events(booking_id,event_type,actor_account_id,operation_key,after_values) VALUES(?::bigint,?,?::bigint,?,jsonb_build_object('slotId',?::text))",id,type,actor,"pt:"+id+":"+type+":"+key,slotId);
     }
+    // 대상: settle()
     // [기능] 종료된 수업의 확보분을 실제 횟수 차감으로 전환하고 처리 원장을 남깁니다.
     // [정의] 예정 종료 시각 자체는 제외하고, 그 시각이 지난 수업만 차감합니다(BR-17).
     @Transactional public void settle(String member) {
@@ -159,6 +162,7 @@ class BookingService {
     static Instant instant(Object value) { return ((Timestamp)value).toInstant(); }
     static Timestamp ts(Instant value) { return Timestamp.from(value); }
     static LocalDate date(Object value) { return ((java.sql.Date)value).toLocalDate(); }
+    // 대상: notificationTime()
     // [기능] 알림의 수업 시간은 한국 시간의 읽기 쉬운 날짜·시각으로 표시합니다.
     static String notificationTime(Instant value) { return local(value).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")); }
     static ZonedDateTime local(Instant value) { return value.atZone(CheckinRules.SEOUL); }

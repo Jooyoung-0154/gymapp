@@ -1,11 +1,10 @@
-// [목적] 회원별 출석 집계를 주기적으로 실행하고 실패한 회원을 기록합니다.
 package kr.gym;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.scheduling.annotation.Scheduled;
 
-/** 자정 판정 및 서버 중단 기간의 미처리 일자를 재시작 후 따라잡는다. */
+/** 대상: StreakJobs — 회원별 출석 집계를 주기적으로 실행하고 실패한 회원을 기록합니다. */
 @Component
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="gym.streak.scheduling-enabled",havingValue="true",matchIfMissing=true)
 class StreakJobs {

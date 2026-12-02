@@ -1,5 +1,4 @@
 import {createAssignmentLoader} from '../utils/assignmentLoader';
-// [목적] 회원 검색·현재 담당 조회·트레이너 변경·PT 등록·시간표 편집을 연결합니다.
 import { filterPeople, personPhone } from '../utils/personSearch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -16,6 +15,8 @@ import {useSearchParams} from '../navigation/router';
 import {ptGrantStorage} from '../utils/ptGrantStorage';
 configurePtGrantStorage(ptGrantStorage);
 
+// 대상: AdminPtScreen()
+// 회원 검색·현재 담당 조회·트레이너 변경·PT 등록·시간표 편집을 연결합니다.
 export function AdminPtScreen() {
   const [params]=useSearchParams();
   const initialMemberQuery=params.get('q')??'';
@@ -35,6 +36,7 @@ export function AdminPtScreen() {
   if(!assignmentLoader.current)assignmentLoader.current=createAssignmentLoader({fetch:id=>authApi.trainerAssignment(id),isCurrent:id=>mounted.current&&memberRef.current===id,data:setAssignment,loading:setAssignmentLoading,error:e=>setError(e instanceof Error?e.message:'담당 정보를 불러오지 못했습니다.')});
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;assignmentLoader.current?.invalidate();++settingsRun.current;};},[]);
   useEffect(()=>{setStorageReady(false);setStorageError('');try{setAttempt(readPtGrant(grantOwner));setStorageReady(true);}catch(e){setStorageError(e instanceof Error?e.message:'이전 PT 등록 정보를 확인할 수 없습니다.');}},[grantOwner]);
+  // 대상: loadAssignment()
   // [처리 흐름] 회원 선택·새로고침·등록 후 조회가 동일한 세대와 현재 회원 검사로 결과를 반영합니다.
   async function loadAssignment(target:string){await assignmentLoader.current!.load(target);}
   async function refresh(){
@@ -51,6 +53,7 @@ export function AdminPtScreen() {
     catch(e){if(mounted.current)setError(e instanceof Error?e.message:'담당 트레이너를 변경하지 못했습니다.');}
     finally{commandBusy.current=false;if(mounted.current)setBusy(false);}
   }
+  // 대상: registerPass()
   // [기능] 결과가 불명확하면 입력을 잠그고 보관한 내용·키만 재전송합니다. 확인 없이 새 충전을 만들지 않습니다.
   async function registerPass(body?:PtGrantBody){
     if(commandBusy.current||!storageReady)return;

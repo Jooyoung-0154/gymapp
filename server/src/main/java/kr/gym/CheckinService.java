@@ -1,4 +1,3 @@
-// [목적] QR 발급과 등록 스캐너의 입장 처리를 담당합니다. 회원 잠금 안에서 QR 소비·방문·혼잡도 구간을 함께 확정합니다.
 package kr.gym;
 
 import java.sql.Timestamp;
@@ -7,6 +6,8 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+// 대상: CheckinService
+// QR 발급과 등록 스캐너의 입장 처리를 담당합니다. 회원 잠금 안에서 QR 소비·방문·혼잡도 구간을 함께 확정합니다.
 @Service
 class CheckinService {
     private final JdbcTemplate db;
@@ -21,12 +22,15 @@ class CheckinService {
     private static void role(AuthService.Actor actor,String role) {
         if(actor==null || !actor.roles().contains(role)) throw new ApiError(403,"ACCESS_DENIED","이 기능을 사용할 권한이 없습니다.");
     }
+    // 대상: member()
     // [기능] 계정·회원 행을 함께 잠가 승인·정지·입장 요청이 같은 회원 상태를 기준으로 처리되도록 합니다.
     private Map<String,Object> member(String accountId) {
         var rows=db.queryForList("SELECT m.id member_id,a.id account_id,a.display_name_ciphertext,a.phone_ciphertext FROM gym.accounts a JOIN gym.members m ON m.account_id=a.id WHERE a.id=?::bigint AND a.status='ACTIVE' AND m.status='ACTIVE' FOR UPDATE OF a,m",accountId);
         if(rows.isEmpty()) throw new ApiError(403,"MEMBER_NOT_ACTIVE","승인된 회원만 입장할 수 있습니다.");
         return rows.getFirst();
     }
+    // 대상: admission()
+    // 휴회 기간을 먼저 검사합니다. 현재 시설 이용권으로 입장할 수 없으면 지금 진행 중이거나 30분 이내 시작하는 확정 PT 예약을 확인합니다.
     private Admission admission(String memberId,Instant now) {
         LocalDate today=CheckinRules.today(now);
         if(!db.queryForList("SELECT id FROM gym.pause_requests WHERE member_id=?::bigint AND status IN ('APPROVED','ACTIVE','ENDED') AND actual_from<=?::date AND actual_until>=?::date",memberId,today.toString(),today.toString()).isEmpty()) throw new ApiError(409,"MEMBERSHIP_PAUSED","현재 휴회 기간으로 입장할 수 없습니다.");
@@ -36,6 +40,8 @@ class CheckinService {
         if(!bookings.isEmpty()) return new Admission(null,bookings.getFirst().get("id").toString());
         throw new ApiError(409,"NO_VALID_MEMBERSHIP","유효한 시설 이용권이나 입장 가능한 PT 예약이 없습니다.");
     }
+    // 대상: issue()
+    // 시설이 운영 중이고 입장 자격이 있을 때 세션에 연결된 QR을 발급합니다. 만료는 60초이고 화면에는 30초 뒤 갱신을 안내합니다.
     AuthService.Reply issue(AuthService.Actor actor) {
         role(actor,"MEMBER");
         Instant now=clock.instant();
@@ -53,6 +59,7 @@ class CheckinService {
         var row=rows.getFirst();
         return AuthService.Reply.ok(Map.of("used",row.get("used_at")!=null,"expired",!instant(row.get("expires_at")).isAfter(clock.instant()),"revoked",row.get("revoked_at")!=null));
     }
+    // 대상: registerDevice()
     // [기능] 운영자 세션별 논리 스캐너를 등록합니다. 다른 세션·해제 기기는 입장 요청에 사용할 수 없습니다.
     AuthService.Reply registerDevice(AuthService.Actor actor) {
         role(actor,"OPERATOR");
@@ -66,6 +73,8 @@ class CheckinService {
         Long id=db.queryForObject("INSERT INTO gym.checkin_devices(name,credential_hash,status,registered_by,last_seen_at) VALUES('운영자 QR 스캐너',?,'ACTIVE',?::bigint,now()) RETURNING id",Long.class,hash,actor.id());
         return AuthService.Reply.ok(Map.of("deviceId",id.toString()));
     }
+    // 대상: consume()
+    // 스캐너와 QR의 세션 및 입장 자격을 확인합니다. 회원별 혼잡도 구간과 한국 날짜별 방문을 저장한 뒤 QR을 사용 처리합니다.
     AuthService.Reply consume(AuthService.Actor actor,Map<String,Object> body,String requestKey) {
         role(actor,"OPERATOR");
         String deviceId=AuthService.id(AuthService.text(body,"deviceId",19));

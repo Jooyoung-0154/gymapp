@@ -1,4 +1,5 @@
-# [목적] 운영자의 보존 판단과 근거 참조를 기록합니다. 법률·보존 기간을 자동 결정하지 않습니다.
+# 대상: review-privacy-request.ps1
+# 운영자의 보존 판단과 근거 참조를 기록합니다. 법률·보존 기간을 자동 결정하지 않습니다.
 #Requires -Version 7.2
 [CmdletBinding(DefaultParameterSetName='None')]
 param(

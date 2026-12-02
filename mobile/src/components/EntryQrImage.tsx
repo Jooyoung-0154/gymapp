@@ -1,7 +1,8 @@
-// [목적] 실제 입장 토큰을 QR 인코더로 변환해 웹·앱에서 같은 QR을 표시합니다.
 import { memo, useMemo } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { qrMatrix } from '../utils/qrMatrix';
+// 대상: EntryQrImage
+// 실제 입장 토큰을 QR 인코더로 변환해 웹·앱에서 같은 QR을 표시합니다.
 export const EntryQrImage = memo(function EntryQrImage({ token }: { token: string }) {
   const qr = useMemo(() => qrMatrix(token), [token]);
   const unit = Math.max(1, Math.floor(Math.min(280, useWindowDimensions().width - 80) / (qr.size + 8)));

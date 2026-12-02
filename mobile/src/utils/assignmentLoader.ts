@@ -1,5 +1,6 @@
-// [목적] 담당 조회의 모든 호출 경로가 늦은 응답/이전 회원 결과를 버리도록 공통 처리합니다.
 import type {TrainerAssignment} from '../api/authApi';
+// 대상: createAssignmentLoader()
+// 담당 조회의 모든 호출 경로가 늦은 응답/이전 회원 결과를 버리도록 공통 처리합니다.
 export function createAssignmentLoader(options:{fetch:(id:string)=>Promise<TrainerAssignment>;isCurrent:(id:string)=>boolean;data:(value:TrainerAssignment|null)=>void;loading:(value:boolean)=>void;error:(error:unknown)=>void}){
  let generation=0;
  return {

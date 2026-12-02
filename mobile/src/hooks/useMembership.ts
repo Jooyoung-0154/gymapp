@@ -1,7 +1,8 @@
-// [목적] 본인의 시설 이용권을 조회하고 탭 진입 시 최신 정보를 가져옵니다.
 import { useEffect, useState } from 'react';
 import { authApi } from '../api/client';
 import type { Membership } from '../api/authApi';
+// 대상: useMembership()
+// 본인의 시설 이용권을 조회하고 탭 진입 시 최신 정보를 가져옵니다.
 export function useMembership(active: boolean, rewardRevision = 0) {
   const [membership, setMembership] = useState<Membership | null>(null);
   const [error, setError] = useState('');

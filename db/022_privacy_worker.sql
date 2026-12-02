@@ -1,4 +1,5 @@
--- [목적] 탈퇴한 회원의 원본 자료 파기·분리보존·처리 증거를 웹 서버와 분리합니다.
+-- 대상: 022_privacy_worker.sql
+-- 탈퇴한 회원의 원본 자료 파기·분리보존·처리 증거를 웹 서버와 분리합니다.
 BEGIN;
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='gym_purger') THEN CREATE ROLE gym_purger NOLOGIN; END IF;
@@ -37,6 +38,7 @@ GRANT UPDATE(id) ON gym_private.retention_rules TO gym_privacy_executor;
 GRANT UPDATE(id) ON gym.members TO gym_privacy_executor;
 GRANT USAGE,SELECT ON SEQUENCE gym_private.deletion_requests_id_seq,gym_private.deletion_manifest_id_seq,gym_private.retained_records_id_seq TO gym_privacy_executor;
 
+-- 대상: gym.review_member_purge()
 -- [정의] 검토는 DB 관리 경로에만 허용해 작업자가 보존 근거를 스스로 승인하지 못하게 합니다.
 CREATE OR REPLACE FUNCTION gym.review_member_purge(p_request bigint,p_operator bigint,p_mode text,p_reference text,p_rule bigint DEFAULT NULL,p_start timestamptz DEFAULT NULL)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
@@ -51,6 +53,7 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION gym.review_member_purge(bigint,bigint,text,text,bigint,timestamptz) FROM PUBLIC;
 
+-- 대상: gym.member_purge_plan()
 -- [기능] 파기 대상은 탈퇴 접수 한 건으로 제한합니다. 외래 키와 접근 회수를 다시 확인합니다.
 CREATE OR REPLACE FUNCTION gym.member_purge_plan(p_request bigint)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
@@ -90,6 +93,7 @@ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp A
   WHERE r.trigger_type='WITHDRAWAL' AND r.target_scope='MEMBER_SERVICE_AND_BACKUPS' AND r.status IN ('BLOCKED_ACCESS','EXCEPTION') AND e.service_deleted_at IS NULL ORDER BY r.requested_at,r.id LIMIT greatest(1,least(p_limit,100))) pending;
 $$;
 
+-- 대상: gym.run_member_purge()
 -- [기능] 별도 작업자만 호출합니다. 한 요청의 삭제와 증거는 같은 트랜잭션으로 확정합니다.
 CREATE OR REPLACE FUNCTION gym.run_member_purge(p_request bigint,p_options jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$

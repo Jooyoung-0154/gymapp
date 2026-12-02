@@ -1,4 +1,3 @@
-// [목적] 운영자에게 탈퇴/파기 접수의 최소 처리 현황만 조회해 줍니다.
 package kr.gym;
 
 import java.util.*;
@@ -6,6 +5,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.core.type.TypeReference;
 
+// 대상: AdminDeletionService
+// 운영자에게 탈퇴/파기 접수의 최소 처리 현황만 조회해 줍니다.
 class AdminDeletionService {
     private final JdbcTemplate db; private final ObjectMapper json;
     AdminDeletionService(JdbcTemplate db,ObjectMapper json){this.db=db;this.json=json;}
@@ -15,6 +16,7 @@ class AdminDeletionService {
     private long number(String value){
         try{return Long.parseLong(AuthService.id(value));}catch(NumberFormatException e){throw ApiError.invalid("접수번호를 확인해 주세요.");}
     }
+    // 대상: list()
     // [처리 흐름] 웹 계정은 전용 읽기 함수만 호출하고 비공개 대장/암호문에는 직접 접근하지 않습니다.
     Map<String,Object> list(AuthService.Actor actor,String before,boolean openOnly){
         operator(actor);return query(actor,before.isBlank()?Long.MAX_VALUE:number(before),openOnly,null);

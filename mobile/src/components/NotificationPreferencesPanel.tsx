@@ -1,4 +1,3 @@
-// [목적] 종류별 푸시 수신 설정을 조회하고 버전·명령키로 저장합니다. 알림함 기록은 항상 유지됩니다.
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,Switch,Text,View} from 'react-native';
 import {authApi} from '../api/client';
@@ -7,6 +6,8 @@ import {useAuth} from '../state/AuthContext';
 import {memberStyles as ui} from './memberStyles';
 import {colors} from '../theme/warmWellness';
 const labels:Record<keyof NotificationSettings,string>={booking:'PT 예약·수업',membership:'이용권 만료',journal:'수업 일지 등록',reward:'출석 보상',pause:'휴회 처리 결과',trainer:'담당 트레이너 변경'};
+// 대상: NotificationPreferencesPanel()
+// 종류별 푸시 수신 설정을 조회하고 버전·명령키로 저장합니다. 알림함 기록은 항상 유지됩니다.
 export function NotificationPreferencesPanel(){
  const {expireSession}=useAuth();const [value,setValue]=useState<NotificationPreferences|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[revision,setRevision]=useState(0);const pending=useRef(false),keys=useRef(new Map<string,string>());
  useEffect(()=>{let alive=true;setValue(null);setError('');void authApi.notificationPreferences().then(v=>{if(alive)setValue(v);}).catch(e=>{if(alive){if(e instanceof ApiError&&e.status===401)expireSession();else setError(e instanceof Error?e.message:'설정을 불러오지 못했어요.');}});return()=>{alive=false;};},[revision,expireSession]);

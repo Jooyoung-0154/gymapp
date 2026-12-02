@@ -1,3 +1,5 @@
+-- 대상: gym_app의 PT 권한
+-- PT 예약, 확보 횟수와 차감 원장을 처리하는 데 필요한 권한을 앱 계정에 부여합니다.
 BEGIN;
 GRANT SELECT,INSERT,UPDATE ON gym.pt_passes,gym.trainer_assignments,gym.trainer_slots,gym.pt_bookings,gym.pt_holds TO gym_app;
 GRANT UPDATE(status) ON gym.trainers TO gym_app;

@@ -1,9 +1,10 @@
-// [목적] 웹 안내창을 화면 최상단에 표시해 카드에 가려지지 않게 합니다.
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: InfoTip()
+// 웹 안내창을 화면 최상단에 표시해 카드에 가려지지 않게 합니다.
 export function InfoTip({text}: {text: string}) {
   const [open,setOpen]=useState(false),[point,setPoint]=useState({x:0,y:0,height:12});
   const [tipHeight,setTipHeight]=useState(0);

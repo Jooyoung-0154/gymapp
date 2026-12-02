@@ -1,6 +1,7 @@
-// [목적] 입장·QR·혼잡도에 사용하는 시간 경계 규칙입니다. 모든 판정은 서버 시간과 한국 날짜를 사용합니다.
 package kr.gym;
 import java.time.*;
+// 대상: CheckinRules
+// 입장·QR·혼잡도에 사용하는 시간 경계 규칙입니다. 모든 판정은 서버 시간과 한국 날짜를 사용합니다.
 final class CheckinRules {
     static final ZoneId SEOUL=ZoneId.of("Asia/Seoul");
     static LocalDate today(Instant now) { return now.atZone(SEOUL).toLocalDate(); }

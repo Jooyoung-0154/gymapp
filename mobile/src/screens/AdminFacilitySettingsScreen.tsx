@@ -1,4 +1,3 @@
-// [목적] 입장 판정에 필요한 요일별 운영시간과 혼잡도 인원 기준을 설정합니다. 임의의 영업시간·인원을 기본값으로 저장하지 않습니다.
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { authApi } from '../api/client';
@@ -15,6 +14,8 @@ const days = ['월요일','화요일','수요일','목요일','금요일','토�
 function completeHours(hours: OpeningHours[]): OpeningHours[] {
   return days.map((_, index) => hours.find(item => item.weekday === index + 1) ?? { weekday: index + 1, closed: false, opensAt: '', closesAt: '', overnight: false });
 }
+// 대상: AdminFacilitySettingsScreen()
+// 입장 판정에 필요한 요일별 운영시간과 혼잡도 인원 기준을 설정합니다. 임의의 영업시간·인원을 기본값으로 저장하지 않습니다.
 export function AdminFacilitySettingsScreen() {
   const { expireSession } = useAuth();
   const [name, setName] = useState('');

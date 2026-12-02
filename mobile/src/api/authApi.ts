@@ -1,6 +1,7 @@
 import type { PreviewBooking } from "../utils/bookingPreview";
-// [정의] 운영 현황은 서버 집계와 각 8건 이하의 미리보기로 구성합니다.
 export type DashboardPerson={accountId:string;name:string;phone:string};
+// 대상: AdminDashboard
+// 정의: 운영 현황은 서버 집계와 각 8건 이하의 미리보기로 구성됩니다.
 export type AdminDashboard={
  today:string;asOf:string;expiryUntil:string;lowPtThreshold:number;previewLimit:number;
  counts:{attendance:number;lessons:number;upcomingLessons:number;approvals:number;pauses:number;expiring:number;lowPt:number};
@@ -8,6 +9,7 @@ export type AdminDashboard={
  lowPtMembers:(DashboardPerson&{remaining:number;held:number;available:number})[];
  lessons:(DashboardPerson&{id:string;startsAt:string;endsAt:string;trainerName:string;status:'UPCOMING'|'IN_PROGRESS'|'ENDED'})[];
 };
+// 대상: AdminDeletionRequest
 // [정의] 관리자 현황은 접수번호·처리 단계·시각만 포함하며 개인정보 원문/키는 포함하지 않습니다.
 export type AdminDeletionRequest = {
  id:string;stage:'RECEIVED'|'SETTLEMENT'|'REVIEW'|'FAILED'|'LIVE_PURGED'|'PURGING'|'VERIFY_REQUIRED'|'COMPLETED';
@@ -18,9 +20,11 @@ export type AdminDeletionRequest = {
  resources:{kind:'ATTENDANCE'|'JOURNALS'|'CONTRACTS'|'PROFILE'|'AUTH_AND_NOTIFICATIONS';liveDone:boolean;backupDone:boolean}[];
 };
 export type AdminDeletionPage = {items:AdminDeletionRequest[];nextCursor:string;summary:{total:number;pending:number;completed:number}};
+// 대상: WithdrawalPreview
 // [정의] 탈퇴 전 이용 현황과 인증 회수 후 표시할 개인정보 없는 접수증입니다.
 export type WithdrawalPreview = {version:number;facilityDays:number;ptRemaining:number;ptHeld:number;bookings:number;pendingPauses:number};
 export type WithdrawalReceipt = {requestId:string;requestedAt:string;status:'BLOCKED_ACCESS'};
+// 대상: GymPost
 // [정의] 게시 상태와 조회 버전은 서버가 관리하며 회원은 게시된 공지사항을 받습니다.
 export type GymPost = {id: string; type: 'NOTICE'|'TIP';title: string;body: string;status: 'DRAFT'|'PUBLISHED'|'UNPUBLISHED';pinned: boolean;version: number;date: string;videoLinks: string[];images: {id: string;position: number}[]};
 export type InboxItem = {id:string;title:string;body:string;type:string;date:string;read:boolean};
@@ -34,6 +38,8 @@ export type PtSlot = {
   durationMinutes: number;
   status: "available" | "reserved" | "full" | "past" | "expired" | "closed";
 };
+// 대상: PtSummary
+// 구성: remaining은 잔여 횟수, held는 예약으로 확보한 횟수, available은 새 예약에 쓸 수 있는 횟수입니다.
 export type PtSummary = {
   bookings: PreviewBooking[];
   remaining: number;
@@ -60,6 +66,7 @@ export type StreakSummary = {
   status: "ready" | "pending";
   today: string;
 };
+// 대상: AttendanceMonth
 // [정의] AttendanceMonth는 서버가 조회한 본인의 월별 출석 결과입니다.
 // [구성] attendanceDates는 유효 방문을 날짜별로 합친 목록, today는 한국 기준 서버 날짜입니다.
 export type AttendanceMonth = {
@@ -70,14 +77,12 @@ export type AttendanceMonth = {
   today: string;
   earliestMonth: string;
 };
-// [목적] authApi.ts 파일: 로그인·내 정보·로그아웃 요청을 담당합니다. 쿠키 기반 인증과 CSRF 토큰을 사용하며 비밀번호를 JS 저장소에 보관하지 않습니다.
-// [정의] Account는 서버에서 받은 사용자 계정 정보의 구조를 정의하는 객체 타입입니다.
-// [구성] accountId는 계정 ID, name은 표시 이름, phone은 전화번호, roles는 권한 문자열 배열, status는 계정 상태 문자열입니다.
-// [목적] Account 타입은 /me 응답과 앱의 로그인 계정 상태에 사용됩니다.
 export type PauseRequest = {id: string; memberId: string; membershipId: string; from: string; until: string; days: number; version: number; status: 'REQUESTED'|'APPROVED'|'ACTIVE'|'ENDED'|'REJECTED'|'CANCELLED'; reason: string; name?: string; phone?: string; annualUsage?: {year: number; usedDays: number; approvedDays: number; pendingDays: number; totalDays: number}[]; bulkEligible?: boolean};
 export type PauseSummary = {today: string; annualLimit: number; usedDays: number; usageByYear: Record<string,number>; requests: PauseRequest[]};
 export type TrainerLesson = {id: string; memberName: string; date: string; time: string; durationMinutes: number; journal: string; version: number; attended: boolean; editable: boolean};
 export type TrainerAssignment = {assignmentId: string; trainerId: string; trainerName?: string};
+// 대상: Account
+// 정의: /me 응답의 계정 정보입니다. roles로 화면 경로를 정하고 nicknameRequired로 첫 닉네임 설정 여부를 확인합니다.
 export type Account = {
   // [정의] Account.accountId는 서버가 부여한 계정 식별자이며 문자열로 전달됩니다.
   accountId: string;
@@ -91,6 +96,7 @@ export type Account = {
   // [정의] Account.status는 ACTIVE 등 서버에서 받은 계정 상태입니다. 현재 타입은 문자열 전체를 허용합니다.
   status: string;
 };
+// 대상: ApiError
 // [정의] ApiError는 HTTP 상태 코드와 오류 식별자를 담는 API 요청 실패 클래스입니다. export는 다른 파일에서 ApiError를 가져올 수 있게 합니다.
 // [정의] ApiError는 Error를 상속합니다. ApiError.message는 안내 문구, ApiError.stack은 호출 경로이며 instanceof ApiError는 오류 종류를 검사합니다.
 // [목적] AuthContext는 ApiError.status가 401인지 확인해 만료된 세션을 처리하고, 화면은 ApiError.message를 표시합니다.
@@ -101,6 +107,7 @@ export class ApiError extends Error {
   // [정의] ApiError.code는 오류 종류를 구분하는 문자열 필드입니다.
   // [구성] ApiError.code는 서버 오류 코드나 클라이언트의 HTTP_ERROR·CONNECTION_FAILED 값을 저장합니다.
   code: string;
+  // 대상: ApiError.constructor
   // [처리 흐름] ApiError.constructor 생성자: new ApiError(status, code, message)로 객체를 생성할 때 실행되는 생성자입니다.
   // [처리 흐름] ApiError 생성자의 매개변수: status·code는 이 오류 객체의 필드에 저장하고, 사용자 안내 문구 message는 부모 Error에 전달합니다.
   constructor(status: number, code: string, message: string) {
@@ -112,12 +119,13 @@ export class ApiError extends Error {
   }
 }
 
-/** Cookies stay in the platform cookie store; passwords/tokens are never saved in JS storage. */
-// [기능] createAuthApi 함수: 서버 주소와 전송 함수를 받아 인증 요청 객체를 만듭니다. 전송 함수를 바꿔 테스트할 수 있습니다.
+/** 대상: createAuthApi() — 쿠키 기반 API 요청을 구성하며 테스트에서는 전송 함수를 주입할 수 있습니다. */
 export function createAuthApi(
   baseUrl: string,
   transport: typeof fetch = fetch,
 ) {
+  // 대상: request()
+  // 변경 요청에 CSRF 토큰과 요청 키를 붙입니다. 인증 쿠키는 플랫폼의 쿠키 저장소를 통해 전송합니다.
   async function request<T>(
     path: string,
     body?: object,
@@ -128,6 +136,7 @@ export function createAuthApi(
     const abort = () => controller.abort();
     if (signal?.aborted) abort();
     signal?.addEventListener("abort", abort);
+    // 대상: timer
     // [구성] timer 변수: 15초 후 이 요청을 중단합니다. 성공·실패와 관계없이 finally에서 타이머를 정리합니다.
     const timer = setTimeout(() => controller.abort(), 15000);
     try {
@@ -311,6 +320,7 @@ export type MemberSummary = {
   inactiveYear?: boolean;
   deletionBlockedReason?: string;
 };
+// 대상: Membership
 // [정의] Membership은 본인의 시설 이용권입니다. 미등록 상태에는 날짜가 없습니다.
 export type Membership = {
   registered: boolean;
@@ -319,6 +329,7 @@ export type Membership = {
   remainingDays?: number;
   status?: "ACTIVE" | "SCHEDULED" | "EXPIRED";
 };
+// 대상: EntryQr
 // [정의] QR 토큰은 회원 화면의 메모리에만 보관하며 로그·URL·기기 저장소에 저장하지 않습니다.
 export type EntryQr = {
   credentialId: string;
@@ -357,6 +368,7 @@ export type FacilitySettings = {
   crowdedFrom: number | null;
   hours: OpeningHours[];
 };
+// 대상: makeCommandKey()
 // [기능] 변경 요청 식별자는 통신 오류 후 같은 요청을 재전송할 때 재사용할 수 있습니다.
 export function makeCommandKey() {
   return (

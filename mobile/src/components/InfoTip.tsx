@@ -1,8 +1,9 @@
-// [목적] 작은 안내 버튼을 누르거나 가리키면 설명을 표시합니다.
 import { useRef, useState, type ComponentRef } from 'react';
 import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: InfoTip()
+// 작은 안내 버튼을 누르거나 가리키면 설명을 표시합니다.
 export function InfoTip({text}: {text: string}) {
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState(0);

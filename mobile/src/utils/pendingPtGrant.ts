@@ -1,4 +1,5 @@
-// [목적] 결과가 확인되지 않은 PT 등록은 동일 내용·동일 요청 키로만 재확인합니다.
+// 대상: beginPtGrant(), markPtGrantUncertain(), finishPtGrant()
+// 결과가 확인되지 않은 PT 등록은 동일 내용·동일 요청 키로만 재확인합니다.
 import {ApiError,makeCommandKey} from '../api/authApi';
 export type PtGrantBody={accountId:string;trainerId:string;credits:number};
 export type PtGrantAttempt={key:string;body:PtGrantBody;uncertain:boolean};
@@ -7,6 +8,7 @@ let storage:PtGrantStorage|null=null;
 export function configurePtGrantStorage(value:PtGrantStorage){storage=value;}
 function store(){if(!storage)throw new Error('PT 등록 기록 저장소를 준비하지 못했습니다.');return storage;}
 const storageKey=(owner:string)=>'gym.pt-grant.v1:'+owner;
+// 대상: readPtGrant()
 // [정의] 웹/앱의 영구 저장소에 요청 내용과 키를 보관하며 인증 비밀이나 회원 이름은 저장하지 않습니다.
 export function readPtGrant(owner:string):PtGrantAttempt|null {
  if(!owner)throw new Error('로그인 계정을 확인하십시오.');
@@ -33,5 +35,6 @@ export function finishPtGrant(owner:string,key:string){
  store().remove(storageKey(owner));
 }
 
+// 대상: canReleasePtGrant
 // [기능] 이전 결과가 불명확한 재시도는 4xx만으로 해제하지 않습니다.
 export const canReleasePtGrant=(fresh:boolean,error:unknown)=>fresh&&error instanceof ApiError&&error.status>=400&&error.status<500;

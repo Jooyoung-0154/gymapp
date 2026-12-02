@@ -1,10 +1,11 @@
-// [목적] 승인된 회원의 첫 닉네임 설정만 담당합니다. 운영자 기능은 관리자 경로에 분리했습니다.
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput } from 'react-native';
 import { authApi } from '../api/client';
 import { useAuth } from '../state/AuthContext';
 import { colors } from '../theme/warmWellness';
 
+// 대상: AccountSetupScreen()
+// 승인된 회원의 첫 닉네임 설정만 담당합니다. 운영자 기능은 관리자 경로에 분리했습니다.
 export function AccountSetupScreen() {
   const { restore, logout } = useAuth();
   const [nickname, setNickname] = useState('');

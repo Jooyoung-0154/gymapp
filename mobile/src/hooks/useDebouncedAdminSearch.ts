@@ -1,11 +1,13 @@
-// [목적] 입력이 멈춘 0.5초 뒤 검색하며 이전 요청을 취소하고 늦은 응답을 버립니다.
 import { useEffect, useState } from 'react';
 import { ApiError } from '../api/authApi';
 import { useAuth } from '../state/AuthContext';
 
-// [정의] 관리자 공통 검색 대기 시간은 500ms이며 검색어가 비면 요청하지 않습니다.
+// 대상: ADMIN_SEARCH_DELAY_MS
+// 정의: 마지막 입력과 검색 요청 사이의 대기 시간이며 단위는 밀리초입니다.
 export const ADMIN_SEARCH_DELAY_MS = 500;
 
+// 대상: useDebouncedAdminSearch()
+// 검색어 입력이 멈춘 뒤 500ms에 검색합니다. 빈 검색어는 건너뛰고 취소된 요청의 응답을 버립니다.
 export function useDebouncedAdminSearch<T>(
   query: string,
   search: (query: string, signal: AbortSignal) => Promise<T>,
@@ -31,7 +33,8 @@ export function useDebouncedAdminSearch<T>(
         setCompleted({ query, search, revision, error: error instanceof Error ? error.message : '검색하지 못했어요.' });
       }
     }, ADMIN_SEARCH_DELAY_MS);
-    // [처리 흐름] 입력 변경·화면 종료 시 대기와 통신을 취소해 이전 결과를 버립니다.
+    // 대상: useEffect의 정리 함수
+    // 검색어·검색 함수·조회 기준이 바뀌거나 화면을 닫으면 타이머와 진행 중인 요청을 취소합니다.
     return () => {
       clearTimeout(timer);
       controller.abort();

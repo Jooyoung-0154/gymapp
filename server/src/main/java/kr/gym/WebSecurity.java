@@ -1,4 +1,3 @@
-// [목적] WebSecurity.java 파일: API별 접근 권한, CORS, CSRF, 세션 쿠키 인증 필터와 보안 응답 헤더를 설정합니다.
 package kr.gym;
 
 import tools.jackson.databind.ObjectMapper;
@@ -19,8 +18,11 @@ import org.springframework.security.web.csrf.*;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.cors.*;
 
+// 대상: WebSecurity
+// API별 접근 권한, CORS, CSRF, 세션 쿠키 인증 필터와 보안 응답 헤더를 설정합니다.
 @Configuration
 class WebSecurity {
+    // 대상: security()
     // [기능] WebSecurity.security 메서드: CORS 허용 출처를 설정하고 API 권한·CSRF·쿠키 인증 필터를 하나의 보안 체인으로 구성합니다.
     @Bean SecurityFilterChain security(HttpSecurity http,AuthService service,ObjectMapper json,@Value("${gym.cookie-secure}") boolean secure,@Value("${gym.cors.allowed-origins:}") String allowedOrigins) throws Exception {
         // [목적] WebSecurity.security의 csrf 토큰 저장소: CSRF 쿠키는 요청 위조 방지용입니다. 로그인 세션 쿠키와 별개로 취급합니다.
@@ -74,6 +76,7 @@ class WebSecurity {
             },AnonymousAuthenticationFilter.class);
         return http.build();
     }
+    // 대상: failure()
     // [기능] failure 메서드: 보안 필터 단계에서 발생한 실패를 공통 JSON 오류 형식으로 응답합니다.
     static void failure(HttpServletResponse response,ObjectMapper json,int status,String code,String message) throws IOException {
         response.setStatus(status);response.setContentType("application/json;charset=UTF-8");response.setHeader("Cache-Control","no-store");

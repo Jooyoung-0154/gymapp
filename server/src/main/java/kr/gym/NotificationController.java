@@ -1,14 +1,16 @@
-// [목적] 본인 알림 조회·읽음·설정 API를 인증 및 명령키 처리에 연결합니다.
 package kr.gym;
 import java.util.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+// 대상: NotificationController
+// 본인 알림 조회·읽음·설정 API를 인증 및 명령키 처리에 연결합니다.
 @RestController
 @RequestMapping("/api/v1/me")
 class NotificationController {
  final NotificationService notifications;final AuthService auth;final NotificationStreams streams;
  NotificationController(NotificationService n,AuthService a,NotificationStreams streams){notifications=n;auth=a;this.streams=streams;}
  AuthService.Actor actor(Authentication a){return (AuthService.Actor)a.getPrincipal();}
+ // 대상: stream()
  // [기능] 쿠키로 인증한 본인 SSE 연결을 열고 중간 프록시의 버퍼링·캐시를 방지합니다.
  @GetMapping(value="/notifications/stream",produces="text/event-stream")
  org.springframework.http.ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.SseEmitter> stream(Authentication a) throws java.io.IOException {

@@ -1,3 +1,5 @@
+-- 대상: gym.trainer_weekly_schedule
+-- 트레이너별로 요일, 근무 시간, 수업 단위, 휴게 시간을 저장합니다.
 BEGIN;
 CREATE TABLE IF NOT EXISTS gym.trainer_weekly_schedule (
  trainer_id bigint NOT NULL REFERENCES gym.trainers,

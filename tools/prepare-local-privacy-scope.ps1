@@ -1,4 +1,5 @@
-# [목적] 별도 백업 없음이 확인된 로컬 실습 범위를 등록합니다. 백업·회원 자료를 삭제하지 않습니다.
+# 대상: prepare-local-privacy-scope.ps1
+# 별도 백업 없음이 확인된 로컬 실습 범위를 등록합니다. 백업·회원 자료를 삭제하지 않습니다.
 #Requires -Version 7.2
 param([Parameter(Mandatory)][switch]$NoExternalBackups,[string]$StateDirectory,[string]$OwnerConfig)
 $ErrorActionPreference='Stop'

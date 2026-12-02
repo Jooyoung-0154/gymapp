@@ -1,4 +1,5 @@
--- [목적] 별도 백업이 없다고 명시한 로컬 실습 범위의 실제 확인 근거만 완료 판정에 사용합니다.
+-- 대상: 024_local_privacy_completion.sql
+-- 별도 백업이 없다고 명시한 로컬 실습 범위의 실제 확인 근거만 완료 판정에 사용합니다.
 BEGIN;
 CREATE TABLE IF NOT EXISTS gym_private.local_backup_scopes(
  id uuid PRIMARY KEY,
@@ -24,6 +25,7 @@ CREATE TABLE IF NOT EXISTS gym_private.local_privacy_completion(
 ALTER TABLE gym_private.local_privacy_completion ADD COLUMN IF NOT EXISTS valid boolean NOT NULL DEFAULT true;
 GRANT SELECT,INSERT,UPDATE ON gym_private.local_backup_scopes,gym_private.local_privacy_completion TO gym_privacy_executor;
 
+-- 대상: gym.local_privacy_subject()
 -- [기능] 일반 앱이 아닌 작업자만 원본 정리 상태와 로컬 키 확인에 필요한 암호문을 조회합니다.
 CREATE OR REPLACE FUNCTION gym.local_privacy_subject(p_request bigint)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
@@ -64,6 +66,7 @@ RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp A
  FROM gym_private.local_backup_scopes WHERE id=p_scope AND source_database=current_database() AND active;
 $$;
 
+-- 대상: gym.finalize_local_privacy()
 -- [처리 흐름] 실제 파일 확인을 한 전용 작업자의 근거와 현재 원본 상태를 다시 대조합니다.
 CREATE OR REPLACE FUNCTION gym.finalize_local_privacy(p_request bigint,p_scope uuid,p_evidence jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$

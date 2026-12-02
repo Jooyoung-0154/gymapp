@@ -1,4 +1,3 @@
-// [목적] 운영자 첫 화면에 실제 출석·수업·대기·이용권 현황만 읽어 제공합니다.
 package kr.gym;
 
 import java.sql.Timestamp;
@@ -6,9 +5,12 @@ import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+// 대상: AdminDashboardService
+// 운영자 첫 화면에 실제 출석·수업·대기·이용권 현황만 읽어 제공합니다.
 class AdminDashboardService {
     private final JdbcTemplate db;
     private final SecurityTools crypto;
+    // 대상: LIMIT
     // [정의] 오늘~7일 후 만료 예정, 전체 잔여 PT 3회 이하, 미리보기 각 8건을 사용합니다.
     private static final int LIMIT=8;
     private static final String EXPIRING="""
@@ -30,6 +32,7 @@ class AdminDashboardService {
         )
         """;
     AdminDashboardService(JdbcTemplate db,SecurityTools crypto){this.db=db;this.crypto=crypto;}
+    // 대상: summary()
     // [처리 흐름] 같은 한국 날짜/조회 시각과 읽기 트랜잭션 안에서 합계와 제한된 목록을 계산합니다.
     Map<String,Object> summary(AuthService.Actor actor){
         if(actor==null||!actor.roles().contains("OPERATOR"))throw new ApiError(403,"ACCESS_DENIED","운영자만 운영 현황을 확인할 수 있어요.");
@@ -55,6 +58,7 @@ class AdminDashboardService {
         }).toList();
         return Map.of("today",day,"asOf",now.toString(),"expiryUntil",until,"lowPtThreshold",3,"previewLimit",LIMIT,"counts",counts,"expiringMembers",expiry,"lowPtMembers",credits,"lessons",schedule);
     }
+    // 대상: person()
     // [기능] 화면에서 필요한 회원 이름·전화번호만 반환하며 인증 정보와 일지 원문은 포함하지 않습니다.
     private Map<String,Object> person(Map<String,Object> row){
         var result=new LinkedHashMap<String,Object>();result.put("accountId",row.get("account_id").toString());result.put("name",crypto.decrypt((byte[])row.get("display_name_ciphertext")));result.put("phone",crypto.decrypt((byte[])row.get("phone_ciphertext")));return result;

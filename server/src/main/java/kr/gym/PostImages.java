@@ -1,15 +1,17 @@
-// [목적] 실제 이미지 해독·재인코딩 후 저장하고 매 조회마다 게시 권한을 확인합니다.
 package kr.gym;
 import java.util.*;
 import java.io.*;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import org.springframework.stereotype.Service;
+// 대상: PostImages
+// 실제 이미지 해독·재인코딩 후 저장하고 매 조회마다 게시 권한을 확인합니다.
 @Service
 class PostImages {
  final PostService posts;
  PostImages(PostService posts){this.posts=posts;}
  record Verified(byte[] bytes,String mime) {}
+ // 대상: verify()
  // [기능] 파일 시그니처·디코더·픽셀 수를 검사하고 재인코딩해 메타데이터를 제거합니다.
  static Verified verify(String content){
   if(content.length()>6990508)throw ApiError.invalid("이미지는 한 장당 5MB까지 첨부할 수 있어요.");
@@ -27,6 +29,7 @@ class PostImages {
    }finally{reader.dispose();}
   }catch(IOException|RuntimeException e){if(e instanceof ApiError a)throw a;throw ApiError.invalid("이미지를 읽을 수 없어요. 정상적인 이미지 파일을 선택해 주세요.");}
  }
+ // 대상: change()
  // [처리 흐름] AuthService.operation 안에서 첨부·본문 데이터·글 버전·수정 이력을 함께 확정합니다.
  AuthService.Reply change(AuthService.Actor actor,String post,String image,Map<String,Object> body){
   posts.access(actor,true);posts.locked(post,body);

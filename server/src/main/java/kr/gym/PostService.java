@@ -1,17 +1,20 @@
-// [목적] 공지·운동팁의 초안·게시·제목 검색과 변경 이력을 관리합니다.
 package kr.gym;
 import java.util.*;
 import java.net.URI;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
+// 대상: PostService
+// 공지·운동팁의 초안·게시·제목 검색과 변경 이력을 관리합니다.
 @Service
 class PostService {
+    // 대상: PAGE_SIZE
     // [정의] 한 페이지는 5건이며 다음 페이지 존재 여부를 확인하려고 1건 더 조회합니다.
     private static final int PAGE_SIZE=5;
     final JdbcTemplate db; final ObjectMapper json;
     PostService(JdbcTemplate db,ObjectMapper json){this.db=db;this.json=json;}
     void access(AuthService.Actor actor,boolean admin){if(actor==null||!actor.roles().stream().anyMatch(r->admin?r.equals("OPERATOR"):Set.of("MEMBER","TRAINER","OPERATOR").contains(r)))throw new ApiError(403,"ACCESS_DENIED","게시물을 이용할 권한이 없어요.");}
+    // 대상: list()
     // [기능] 일반 조회는 게시 상태만 반환하며 검색 문자는 SQL 패턴이 아닌 제목 문자열로 비교합니다.
     Map<String,Object> list(AuthService.Actor actor,boolean admin,String q,String type,String before){
         access(actor,admin);if(q.length()>200||!Set.of("","NOTICE","TIP").contains(type))throw ApiError.invalid("검색 조건을 확인해 주세요.");
@@ -28,6 +31,7 @@ class PostService {
         return result;
     }
     Map<String,Object> detail(AuthService.Actor actor,boolean admin,String id){access(actor,admin);var rows=db.queryForList("SELECT * FROM gym.posts WHERE id=?::bigint AND deleted_at IS NULL AND (? OR status='PUBLISHED')",AuthService.id(id),admin);if(rows.isEmpty())throw new ApiError(404,"POST_NOT_FOUND","게시된 글을 찾을 수 없어요.");return view(rows.getFirst());}
+    // 대상: save()
     // [처리 흐름] AuthService.operation의 트랜잭션 안에서 잠금·버전을 검사하고 이력을 저장합니다. 업무 거절 응답도 같은 명령키로 보존합니다.
     AuthService.Reply save(AuthService.Actor actor,String id,Map<String,Object> body){
         access(actor,true);

@@ -1,4 +1,5 @@
--- [목적] 삭제되지 않은 기존 공지사항의 초안/게시 해제 상태를 없애 회원에게 동일하게 표시합니다.
+-- 대상: 019_notice_immediate_publication.sql
+-- 삭제되지 않은 기존 공지사항의 초안/게시 해제 상태를 없애 회원에게 동일하게 표시합니다.
 BEGIN;
 WITH recovered AS (
  UPDATE gym.posts SET status='PUBLISHED',published_at=COALESCE(published_at,now()),version=version+1,updated_at=now()

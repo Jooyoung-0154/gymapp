@@ -1,4 +1,5 @@
-# [목적] prepare-dev-app.ps1 파일: 개발용 DB 연결·보안 키 등 로컬 설정 파일을 준비합니다. 생성한 설정과 비밀값은 공개 배포용 파일이 아닙니다.
+# 대상: prepare-dev-app.ps1
+# prepare-dev-app.ps1 파일: 개발용 DB 연결·보안 키 등 로컬 설정 파일을 준비합니다. 생성한 설정과 비밀값은 공개 배포용 파일이 아닙니다.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 & (Join-Path $PSScriptRoot 'start-dev-db.ps1')

@@ -1,4 +1,5 @@
-# [목적] 실제 원본·빈 백업 폴더·로컬 키를 확인하고 서명된 별도 대장을 남긴 뒤 실습 범위만 완료합니다.
+# 대상: verify-local-privacy-completion.ps1
+# 실제 원본·빈 백업 폴더·로컬 키를 확인하고 서명된 별도 대장을 남긴 뒤 실습 범위만 완료합니다.
 #Requires -Version 7.2
 param([Parameter(Mandatory)][long]$RequestId,[switch]$Execute,[string]$WorkerConfig)
 $ErrorActionPreference='Stop'

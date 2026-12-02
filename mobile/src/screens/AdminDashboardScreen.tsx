@@ -1,5 +1,4 @@
 import {dashboardMembershipPath,dashboardPtPath} from '../utils/adminDashboardNavigation';
-// [목적] 관리자가 로그인한 뒤 금일 현황과 처리할 업무를 한눈에 확인합니다.
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {authApi} from '../api/client';
@@ -12,6 +11,8 @@ import {colors,fonts} from '../theme/warmWellness';
 const phone=(value:string)=>value.replace(/^(\d{3})(\d{4})(\d{4})$/,'$1-$2-$3');
 const time=(value:string)=>new Date(value).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false});
 const lessonStatus={UPCOMING:'예정',IN_PROGRESS:'진행 중',ENDED:'종료'};
+// 대상: AdminDashboardScreen()
+// 관리자가 로그인한 뒤 금일 현황과 처리할 업무를 한눈에 확인합니다.
 export function AdminDashboardScreen(){
  const navigate=useNavigate(),{expireSession}=useAuth(),foreground=useForeground();
  const [data,setData]=useState<AdminDashboard|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[hover,setHover]=useState('');
@@ -20,6 +21,7 @@ export function AdminDashboardScreen(){
  const [contentWidth,setContentWidth]=useState(0);
  const columns=contentWidth>=900?4:2;
  const widePanels=contentWidth>=900;
+ // 대상: load
  // [처리 흐름] 화면 진입/앱 복귀와 새로고침만 조회하며 이전 응답·화면 이탈 후 갱신을 차단합니다.
  const load=useCallback(async()=>{
   controller.current?.abort();const pending=new AbortController();controller.current=pending;const current=++run.current;
@@ -30,6 +32,7 @@ export function AdminDashboardScreen(){
  },[expireSession]);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;controller.current?.abort();++run.current;};},[]);
  useEffect(()=>{if(foreground)void load();return()=>{controller.current?.abort();++run.current;};},[foreground,load]);
+ // 대상: action()
  // [기능] 등록·승인 업무는 기존 관리 화면으로 연결하고 대시보드에서 자료를 변경하지 않습니다.
  function action(label:string,path:string,key:string){return <Pressable accessibilityRole="link" onHoverIn={()=>setHover(key)} onHoverOut={()=>setHover('')} onPress={()=>navigate(path)} style={({pressed})=>[s.action,(hover===key||pressed)&&s.actionHover]}><Text style={s.actionText}>{label}</Text></Pressable>;}
  function identity(person:DashboardPerson){return <View style={{gap:3,flexShrink:1}}><Text style={s.name}>{person.name||'닉네임 설정 전'}</Text><Text style={s.phone}>{phone(person.phone)}</Text></View>;}

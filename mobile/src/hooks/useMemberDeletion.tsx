@@ -1,4 +1,3 @@
-// [목적] 관리자 회원 필터·선택·개인정보 삭제 확인을 웹과 앱에서 공유합니다.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import type { MemberSummary } from '../api/authApi';
@@ -15,6 +14,8 @@ function searchMembers(query: string, signal: AbortSignal) {
   return loadMemberPages(before => authApi.members(before, query, signal));
 }
 
+// 대상: useMemberDeletion()
+// 관리자 회원 필터·선택·개인정보 삭제 확인을 웹과 앱에서 공유합니다.
 export function useMemberDeletion(section: AdminMemberSection, query: string) {
   const {members,busy,loading,error,deleteMembers}=useAdmin();
   const navigate=useNavigate();

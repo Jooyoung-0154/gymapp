@@ -1,4 +1,5 @@
-// [목적] 네이티브에서는 브라우저 코드 없이 동일한 경로 구성을 사용합니다. 경로가 바뀌면 해당 화면만 마운트합니다.
+// 대상: MemoryRouter(), Routes()
+// 네이티브에서는 브라우저 코드 없이 동일한 경로 구성을 사용합니다. 경로가 바뀌면 해당 화면만 마운트합니다.
 import { Children, createContext, createElement, isValidElement, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 type Location = { pathname: string; search: string };
@@ -41,6 +42,7 @@ export function useSearchParams(): [URLSearchParams, (values: Record<string, str
 }
 type RouteProps = { path?: string; index?: boolean; element?: ReactNode; children?: ReactNode };
 export function Route(_props: RouteProps) { return null; }
+// 대상: match()
 // [기능] 중첩된 경로를 순서대로 일치시키고 부모 레이아웃의 Outlet에 자식 화면을 전달합니다.
 function match(children: ReactNode, segments: string[]): { found: boolean; node: ReactNode } {
   for (const child of Children.toArray(children)) {

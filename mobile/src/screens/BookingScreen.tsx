@@ -1,4 +1,3 @@
-// [목적] BookingScreen.tsx 파일: 예약하기·내 예약 화면입니다. 실제 PT API로 조회·예약·변경·취소합니다.
 import { CalendarLegend, marks } from '../components/CalendarLegend';
 import { useAttendance } from '../hooks/useAttendance';
 import { calendarToday } from '../utils/calendarToday';
@@ -13,15 +12,19 @@ import { availableCredits, canChange, cancellationKind, dateLabel, endTime, held
 import { calendarCells, monthKey, shiftMonth, type CalendarMonth } from '../utils/attendanceCalendar';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: BookingSection
 // [정의] BookingSection은 예약 화면의 하위 탭을 표현하는 타입입니다.
 // [구성] new는 예약하기, mine은 내 예약 목록을 뜻합니다.
 // [목적] BookingScreen은 BookingSection 값으로 표시할 화면을 선택합니다.
 export type BookingSection = 'new' | 'mine';
+// 대상: Dialog
 // [정의] Dialog는 예약 화면에서 표시할 모달 종류와 내용을 정의하는 유니온 타입입니다.
 // [구성] confirm은 date·time, detail·cancel은 id, message는 title·message를 가집니다.
 // [목적] Dialog.kind 값으로 모달의 제목·본문·확인 동작을 구분합니다.
 type Dialog = { kind: 'confirm'; date: string; time: string } | { kind: 'detail' | 'cancel'; id: string } | { kind: 'message'; title: string; message: string; refreshRequired?: boolean };
 
+// 대상: BookingScreen()
+// 예약하기·내 예약 화면입니다. 실제 PT API로 조회·예약·변경·취소합니다.
 export function BookingScreen({ section, onSectionChange, active = true }: { active?: boolean; section: BookingSection; onSectionChange: (value: BookingSection) => void }) {
   const { state, change, slots, trainerName, registered, busy, loading, error, refresh, setMonth: setQueryMonth } = useBookingPreview();
   const today = calendarToday();
@@ -43,6 +46,7 @@ export function BookingScreen({ section, onSectionChange, active = true }: { act
   const cells = useMemo(() => calendarCells(month), [month]);
   const editing = state.bookings.find(b => b.id === editingId);
   const detailed = dialog && (dialog.kind === 'detail' || dialog.kind === 'cancel') ? state.bookings.find(b => b.id === dialog.id) : undefined;
+  // 대상: list
   // [구성] list 변수: 예정 목록은 가까운 일정부터, 완료·취소 내역은 최근 일정부터 정렬합니다.
   const list = state.bookings.filter(b => filter === 'upcoming' ? b.status === 'scheduled' : b.status !== 'scheduled').sort((a, b) => filter === 'upcoming' ? startsAt(a) - startsAt(b) : startsAt(b) - startsAt(a));
   const available = availableCredits(state);
@@ -50,21 +54,25 @@ export function BookingScreen({ section, onSectionChange, active = true }: { act
   const publishedTimes = slots.filter(slot => slot.date === date).map(slot => slot.time);
   const statusLabels = { scheduled: '예약 확정', completed: '수업 완료', cancelled: '취소 완료', late_cancelled: '늦은 취소' };
 
+  // 대상: selectMonth()
   // [기능] selectMonth 함수: 표시 월과 선택 날짜를 바꾸고 기존 선택 시간을 해제합니다.
   function selectMonth(offset: number) {
     const next = shiftMonth(month, offset);
     setMonth(next); setDate(monthKey(next) === currentMonth ? today : `${monthKey(next)}-01`); setTime(null);
   }
 
+  // 대상: startNewBooking()
   // [기능] startNewBooking 함수: 수정 대상과 시간 선택을 초기화하고 예약하기 탭을 엽니다.
   function startNewBooking() { setEditingId(null); setTime(null); setDialog(null); onSectionChange('new'); }
+  // 대상: startChange()
   // [기능] startChange 함수: 선택한 예약을 수정 대상으로 잡고 해당 월의 날짜 선택 화면을 엽니다.
   function startChange(booking: PreviewBooking) {
     setEditingId(booking.id); setDate(booking.date); setTime(null);
     setMonth({ year: Number(booking.date.slice(0, 4)), month: Number(booking.date.slice(5, 7)) });
     setDialog(null); onSectionChange('new');
   }
-  // [기능] confirmBooking 함수: 확인한 일정으로 예시 예약 생성 또는 변경 명령을 적용하고 결과를 안내합니다.
+  // 대상: confirmBooking()
+  // [기능] 확인한 일정으로 서버에 예약 생성·변경을 요청하고 결과를 안내합니다.
   async function confirmBooking() {
     if (dialog?.kind !== 'confirm') return;
     const result = await change(editingId ? { type: 'move', id: editingId, date: dialog.date, time: dialog.time } : { type: 'create', date: dialog.date, time: dialog.time });
@@ -72,7 +80,8 @@ export function BookingScreen({ section, onSectionChange, active = true }: { act
     setDialog({ kind: 'message', title: editingId ? '일정을 변경했어요' : '예약을 추가했어요', refreshRequired:result.refreshed===false,message: result.refreshed===false?'예약 처리는 서버에 저장되었습니다. 최신 예약 목록과 횟수 조회가 완료되지 않았습니다. 예약을 다시 신청하지 말고 예약 다시 불러오기를 눌러 주십시오.':`${dateLabel(result.booking.date)} ${result.booking.time}–${endTime(result.booking.time, result.booking.durationMinutes)}\n${trainerName}\n\n내 예약과 마이페이지의 현재 예약 횟수에 반영했어요. 예약은 서버에 저장되어 다시 로그인해도 유지돼요.` });
     setEditingId(null); setTime(null); setFilter('upcoming'); onSectionChange('mine');
   }
-  // [기능] cancelBooking 함수: 상세 화면의 예약을 예시 상태에서 취소하고 차감 여부 안내를 표시합니다.
+  // 대상: cancelBooking()
+  // [기능] 상세 화면의 예약을 서버에서 취소하고 차감 여부 안내를 표시합니다.
   async function cancelBooking() {
     if (!detailed) return;
     const result = await change({ type: 'cancel', id: detailed.id });
@@ -81,7 +90,7 @@ export function BookingScreen({ section, onSectionChange, active = true }: { act
   async function reloadSavedBooking(){if(await refresh())setDialog({kind:'message',title:'예약 조회 완료',message:'최신 예약 목록과 횟수를 반영했습니다.'});}
   const sheetTitle = dialog?.kind === 'message' ? dialog.title : dialog?.kind === 'confirm' ? editingId ? '변경할 일정 확인' : '예약 내용 확인' : dialog?.kind === 'cancel' ? '예약을 취소할까요?' : '예약 상세';
 
-  return <MemberPage preview={false} title="예약" subtitle="담당 트레이너와 나에게 맞는 시간을 찾아보세요.">
+  return <MemberPage title="예약" subtitle="담당 트레이너와 나에게 맞는 시간을 찾아보세요.">
     {loading && <Text style={ui.caption}>예약 정보를 불러오는 중이에요.</Text>}
     {!!error && <View accessibilityRole="alert" style={ui.info}><Text style={ui.body}>{error}</Text><Pressable accessibilityRole="button" onPress={() => void refresh()}><Text style={ui.link}>예약 다시 불러오기</Text></Pressable></View>}
     {!loading && !registered && !error && <Text style={ui.caption}>등록된 PT 이용권이 없어요. 운영자에게 이용권과 담당 트레이너 등록을 요청해 주세요.</Text>}
@@ -156,6 +165,7 @@ export function BookingScreen({ section, onSectionChange, active = true }: { act
   </MemberPage>;
 }
 
+// 대상: styles
 // [구성] styles 변수: 화면 요소의 색상·크기·간격을 정의합니다. 컴포넌트의 style 속성에서 이름으로 참조합니다.
 const styles = StyleSheet.create({
   segments: { flexDirection: 'row', backgroundColor: colors.border, borderRadius: 28, padding: 4 }, segment: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 24 }, segmentSelected: { backgroundColor: colors.card }, segmentLabel: { fontFamily: fonts.medium, fontSize: 13, color: colors.readableMuted }, segmentLabelSelected: { fontFamily: fonts.bold, color: colors.primary },

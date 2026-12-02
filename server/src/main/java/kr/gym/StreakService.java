@@ -1,4 +1,3 @@
-// [목적] 실제 입장·휴무·휴회에 따라 연속 출석과 보상 이용일을 계산합니다.
 package kr.gym;
 
 import java.sql.Date;
@@ -8,7 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 한국 날짜별 판정·보상·기간 조정을 회원 잠금 안에서 함께 확정한다. */
+/** 대상: StreakService — 실제 입장·휴무·휴회에 따라 연속 출석과 보상 이용일을 계산합니다. */
 @Service
 class StreakService {
     private final JdbcTemplate db;
@@ -88,6 +87,7 @@ class StreakService {
         return !overnight;
     }
 
+    // 대상: award()
     // [기능] 10일 출석 보상·이용권 연장·본인 알림을 같은 트랜잭션으로 저장합니다.
     private void award(String memberId,Map<String,Object> pass,Long evaluation,String operation) {
         // 갱신 계약도 같은 일수만큼 밀어 중복 기간을 만들지 않는다. 같은 트랜잭션의 끝에서 겹침을 검사한다.

@@ -1,4 +1,3 @@
-// [목적] 달력으로 휴회 기간을 선택하고 실제 신청·취소·처리 결과를 조회합니다.
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { authApi } from '../api/client';
@@ -11,6 +10,8 @@ import { colors } from '../theme/warmWellness';
 import { InfoTip } from './InfoTip';
 
 export const pauseLabels = { REQUESTED: '승인 대기', APPROVED: '승인 완료', ACTIVE: '휴회 중', ENDED: '휴회 종료', REJECTED: '거절', CANCELLED: '신청 취소' };
+// 대상: MemberPausePanel()
+// 달력으로 휴회 기간을 선택하고 실제 신청·취소·처리 결과를 조회합니다.
 export function MemberPausePanel() {
   const [data, setData] = useState<PauseSummary>(), [error, setError] = useState(''), [message, setMessage] = useState(''), [busy, setBusy] = useState(false);
   const now = calendarToday(), [month, setMonth] = useState({ year: Number(now.slice(0, 4)), month: Number(now.slice(5, 7)) });

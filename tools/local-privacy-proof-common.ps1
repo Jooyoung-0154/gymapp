@@ -1,4 +1,5 @@
-# [목적] 로컬 실습 확인 대장의 파일 서명·경로 검사를 공유합니다.
+# 대상: local-privacy-proof-common.ps1
+# 로컬 실습 확인 대장의 파일 서명·경로 검사를 공유합니다.
 #Requires -Version 7.2
 function Get-LocalProofHash([byte[]]$Bytes) { return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant() }
 function Assert-LocalProofDirectory([string]$Path) {

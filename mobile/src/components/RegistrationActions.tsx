@@ -1,10 +1,11 @@
-// [목적] 가입 승인·거절을 실행하고 상태별 테두리와 마우스 반응을 구분합니다.
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { MemberSummary } from '../api/authApi';
 import { useAdmin } from '../state/AdminContext';
 import { fonts } from '../theme/warmWellness';
 
+// 대상: RegistrationActions()
+// 가입 승인·거절을 실행하고 상태별 테두리와 마우스 반응을 구분합니다.
 export function RegistrationActions({ member }: { member: MemberSummary }) {
   const { approve, reject, busy } = useAdmin();
   const [hovered, setHovered] = useState<'approve' | 'reject' | null>(null);

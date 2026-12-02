@@ -1,3 +1,5 @@
+-- 대상: gym.trainer_weekly_schedule, gym.trainer_date_schedule
+-- 기존 휴게 시간을 목록으로 옮기고 특정 날짜의 휴무·근무시간을 따로 저장할 수 있게 합니다.
 BEGIN;
 ALTER TABLE gym.trainer_weekly_schedule ADD COLUMN IF NOT EXISTS breaks jsonb;
 UPDATE gym.trainer_weekly_schedule SET breaks=CASE WHEN break_start_minute IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('start',break_start_minute,'end',break_end_minute)) END WHERE breaks IS NULL;

@@ -1,4 +1,3 @@
-// [목적] 운영시간·혼잡도 기준을 관리하고 실제 입장 구간을 집계합니다. 미설정 상태를 정상 운영으로 추측하지 않습니다.
 package kr.gym;
 
 import java.sql.Timestamp;
@@ -7,6 +6,8 @@ import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+// 대상: FacilityService
+// 운영시간·혼잡도 기준을 관리하고 실제 입장 구간을 집계합니다. 미설정 상태를 정상 운영으로 추측하지 않습니다.
 @Service
 class FacilityService {
     private final JdbcTemplate db;
@@ -94,6 +95,7 @@ class FacilityService {
         if(!(value instanceof Number n) || n.doubleValue()!=n.intValue() || n.intValue()<=0) throw ApiError.invalid("인원과 요일은 양의 정수로 입력해 주세요.");
         return n.intValue();
     }
+    // 대상: requireOpen()
     // [기능] 날짜별 휴무를 우선 적용하고 전날 시작해 자정을 넘긴 운영시간도 확인합니다.
     void requireOpen(Instant now) {
         LocalDate today=CheckinRules.today(now);

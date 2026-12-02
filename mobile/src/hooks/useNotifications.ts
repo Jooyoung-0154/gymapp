@@ -1,4 +1,3 @@
-// [목적] 본인 알림함·미읽음 수와 읽음 상태를 서버와 동기화합니다.
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Platform} from 'react-native';
 import {fetch as streamFetch} from 'expo/fetch';
@@ -6,6 +5,8 @@ import {authApi,apiBaseUrl} from '../api/client';
 import {consumeNotificationStream,createInvalidationQueue,reconnectDelay} from '../utils/notificationStream';
 import {ApiError,type Inbox} from '../api/authApi';
 import {useAuth} from '../state/AuthContext';
+// 대상: useNotifications()
+// 본인 알림함·미읽음 수와 읽음 상태를 서버와 동기화합니다.
 export function useNotifications(active=true){
  const {account,expireSession}=useAuth();const [data,setData]=useState<Inbox|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);const run=useRef(0);
  const refresh=useCallback(async()=>{const current=++run.current;setLoading(true);try{const value=await authApi.notifications();if(current===run.current){setData(value);setError('');}}catch(e){if(current!==run.current)return;if(e instanceof ApiError&&e.status===401)expireSession();else setError(e instanceof Error?e.message:'알림을 불러오지 못했어요.');}finally{if(current===run.current)setLoading(false);}},[account?.accountId,expireSession]);

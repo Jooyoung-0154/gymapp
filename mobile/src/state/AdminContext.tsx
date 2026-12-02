@@ -1,5 +1,4 @@
 import { loadMemberPages } from '../utils/memberPages';
-// [목적] 관리자 기능별 페이지가 회원 목록과 작업 결과를 공유합니다. 운영자 경로 내부에서만 사용합니다.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { authApi } from '../api/client';
 import { ApiError, makeCommandKey, type MemberSummary, type PauseRequest } from '../api/authApi';
@@ -14,6 +13,8 @@ type AdminData = {
   registerMembership: (member: MemberSummary, startsOn: string, expiresOn: string) => Promise<boolean>;
 };
 const AdminContext = createContext<AdminData | null>(null);
+// 대상: AdminProvider()
+// 관리자 기능별 페이지가 회원 목록과 작업 결과를 공유합니다. 운영자 경로 내부에서만 사용합니다.
 export function AdminProvider({ children }: { children: ReactNode }) {
   const { expireSession } = useAuth();
   const [members, setMembers] = useState<MemberSummary[]>([]);

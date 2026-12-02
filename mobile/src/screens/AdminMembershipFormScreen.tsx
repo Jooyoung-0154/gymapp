@@ -1,6 +1,5 @@
 import { MembershipTotalDays } from '../components/MembershipTotalDays';
 import { MembershipDurationButtons } from '../components/MembershipDurationButtons';
-// [목적] 앱의 시설 이용권 입력 화면입니다. 선택한 회원과 날짜 입력에 집중하고 저장 버튼은 화면 아래에 유지합니다.
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +9,8 @@ import { useAdmin } from '../state/AdminContext';
 import { membershipDateError, selectAdminMembers } from '../utils/adminNavigation';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: AdminMembershipFormScreen()
+// 앱의 시설 이용권 입력 화면입니다. 선택한 회원과 날짜 입력에 집중하고 저장 버튼은 화면 아래에 유지합니다.
 export function AdminMembershipFormScreen({ memberId }: { memberId: string }) {
   const { members, loading, busy, registerMembership } = useAdmin();
   const navigate = useNavigate();

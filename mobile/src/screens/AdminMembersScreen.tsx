@@ -1,5 +1,4 @@
 import { useMemberDeletion } from '../hooks/useMemberDeletion';
-// [목적] 앱에서는 회원을 한 열의 터치 카드로 표시합니다. 이용권 입력은 목록과 분리된 화면으로 이동합니다.
 import { useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +10,8 @@ import { colors, fonts } from '../theme/warmWellness';
 import { AdminMembershipFormScreen } from './AdminMembershipFormScreen';
 import { RegistrationActions } from '../components/RegistrationActions';
 
+// 대상: AdminMembersScreen()
+// 앱에서는 회원을 한 열의 터치 카드로 표시합니다. 이용권 입력은 목록과 분리된 화면으로 이동합니다.
 export function AdminMembersScreen({ section }: { section: AdminMemberSection }) {
   const { members, busy, loading, error, refresh } = useAdmin();
   const navigate = useNavigate();

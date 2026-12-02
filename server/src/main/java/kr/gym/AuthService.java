@@ -1,4 +1,3 @@
-// [목적] AuthService.java 파일: 계정 로그인·운영자 추가 인증·회원 승인·일회용 코드·세션을 DB로 처리합니다. 변경 요청은 operation의 트랜잭션 안에서 실행됩니다.
 package kr.gym;
 
 import tools.jackson.databind.ObjectMapper;
@@ -11,9 +10,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+// 대상: AuthService
+// 로그인·회원 승인·세션·계정 변경을 처리합니다. 같은 요청 키로 보낸 변경은 operation()에서 중복 실행을 제어합니다.
 @Service
 public class AuthService {
+    // 대상: Actor
+    // 정의: 인증을 통과한 계정 ID·세션 ID·역할을 서비스에 전달합니다.
     public record Actor(String id,String sessionId,List<String> roles) {}
+    // 대상: Reply
+    // 정의: HTTP 상태와 응답 데이터를 전달합니다. sessionToken은 응답 쿠키를 통해 세션을 발급할 때 사용합니다.
     public record Reply(int status,Map<String,Object> data,String sessionToken) {
         static Reply ok(Map<String,Object> data) { return new Reply(200,data,null); }
     }
@@ -26,9 +31,11 @@ public class AuthService {
         this.db=db;this.crypto=crypto;this.transactions=transactions;this.json=json;
         dummyHash=crypto.hashPassword(crypto.randomToken());
     }
+    // 대상: adminDashboard()
     // [목적] 조회 중 새 예약/승인이 들어와도 대시보드 합계와 목록은 같은 스냅샷으로 읽습니다.
     @org.springframework.transaction.annotation.Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Map<String,Object> adminDashboard(Actor actor){return new AdminDashboardService(db,crypto).summary(actor);}
+    // 대상: operation()
     // [목적] operation 메서드: 같은 범위·경로·요청 키를 잠가 중복 실행을 방지합니다. 본문이 같으면 암호화해 저장한 결과를 재사용합니다.
     public Reply operation(String scope,String path,String key,Map<String,Object> body,Supplier<Reply> action) {
         if(key==null || !key.matches("[A-Za-z0-9_-]{20,100}")) throw new ApiError(400,"REQUEST_KEY_REQUIRED","요청 식별자가 필요합니다. 화면을 새로 열어 주세요.");
@@ -49,31 +56,39 @@ public class AuthService {
             return reply;
         });
     }
+    // 대상: encode()
     // [기능] encode 메서드: 응답 또는 입력 객체를 JSON 문자열로 직렬화합니다.
     private String encode(Object value) { try{return json.writeValueAsString(value);}catch(Exception e){throw new IllegalStateException(e);} }
+    // 대상: lock()
     // [기능] lock 메서드: 트랜잭션 종료까지 같은 키의 처리를 직렬화하는 PostgreSQL 잠금을 획득합니다.
     private void lock(String key) { db.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))",key); }
+    // 대상: publicScope()
     // [기능] publicScope 메서드: 비로그인 요청의 출처와 식별값을 HMAC으로 묶어 중복 요청 처리 범위를 만듭니다.
     public String publicScope(String source,Map<String,Object> body) {
         String identity=Objects.toString(body.getOrDefault("challengeId",body.getOrDefault("phone","anonymous")));
         return "public:"+crypto.fingerprintHex(source+":"+identity);
     }
+    // 대상: text()
     // [기능] text 메서드: 필수 문자열의 타입·공백 여부·최대 길이를 검사합니다.
     static String text(Map<String,Object> body,String key,int max) {
         Object value=body.get(key);
         if(!(value instanceof String str) || str.isBlank() || str.length()>max) throw ApiError.invalid("입력한 내용을 확인해 주세요: "+key);
         return str;
     }
+    // 대상: id()
     // [기능] id 메서드: 대상 ID가 허용된 양의 정수 문자열인지 확인합니다.
     static String id(String value) { if(!value.matches("[1-9][0-9]{0,18}")) throw new ApiError(404,"NOT_FOUND","대상을 찾을 수 없습니다.");return value; }
+    // 대상: live()
     // [기능] live 메서드: 저장된 만료 시각이 현재보다 미래인지 검사합니다.
     static boolean live(Object timestamp) { return timestamp!=null && ((Timestamp)timestamp).toInstant().isAfter(Instant.now()); }
+    // 대상: account()
     // [기능] account 메서드: 계정을 조회하며 행 잠금을 걸어 같은 계정의 동시 변경을 제어합니다.
     private Map<String,Object> account(String id) {
         var rows=db.queryForList("SELECT * FROM gym.accounts WHERE id=?::bigint FOR UPDATE",id(id));
         if(rows.isEmpty()) throw new ApiError(404,"NOT_FOUND","대상을 찾을 수 없습니다.");return rows.getFirst();
     }
-    // [기능] login 메서드: 전화번호·비밀번호·계정 상태와 실패 횟수를 검사합니다. 운영자는 추가 인증 도전을, 일반 회원은 세션을 발급받습니다.
+    // 대상: login()
+    // 전화번호·비밀번호·계정 상태와 시도 제한을 검사합니다. 승인 대기는 안내만 반환하며 활성 운영자와 회원은 권한에 맞는 세션을 받습니다.
     public Reply login(Map<String,Object> body,String source) {
         String phone;
         try {phone=SecurityTools.phone(text(body,"phone",40));}catch(ApiError e){throw ApiError.login();}
@@ -102,12 +117,15 @@ public class AuthService {
         recordAttempt(accountId,fingerprint,sourceHash,true);
         return session(row,roles.contains("OPERATOR"));
     }
+    // 대상: roles()
     // [기능] roles 메서드: 계정에 부여된 역할 목록을 조회합니다.
     private List<String> roles(String accountId) { return db.queryForList("SELECT role FROM gym.account_roles WHERE account_id=?::bigint ORDER BY role",String.class,accountId); }
+    // 대상: recordAttempt()
     // [기능] recordAttempt 메서드: 로그인 시도 결과와 검색용 지문을 기록합니다.
     private void recordAttempt(String accountId,byte[] fingerprint,byte[] source,boolean success) {
         db.update("INSERT INTO gym.login_attempts(account_id,login_fingerprint,source_fingerprint,succeeded,purge_after) VALUES(?::bigint,?,?,?,now()+interval '1 day')",accountId,fingerprint,source,success);
     }
+    // 대상: failed()
     // [기능] failed 메서드: 실패 시도를 기록하고 최근 실패가 기준에 도달하면 계정을 일시 잠급니다.
     private void failed(Map<String,Object> account,byte[] fingerprint,byte[] source) {
         String accountId=account==null?null:account.get("id").toString();
@@ -117,6 +135,7 @@ public class AuthService {
             if(count>=5) db.update("UPDATE gym.accounts SET locked_until=now()+interval '15 minutes' WHERE id=?::bigint",accountId);
         }
     }
+    // 대상: verifyMfa()
     // [기능] verifyMfa 메서드: 운영자 인증 도전의 만료·사용 여부와 계정 상태를 확인하고 TOTP 성공 시 세션을 발급합니다.
     public Reply verifyMfa(Map<String,Object> body,String source) {
         String challenge=text(body,"challengeId",100),code=text(body,"totp",20);
@@ -132,6 +151,7 @@ public class AuthService {
         db.update("UPDATE gym.auth_challenges SET used_at=now() WHERE id_hash=?",crypto.fingerprint("challenge:"+challenge));
         return session(account,true);
     }
+    // 대상: acceptTotp()
     // [목적] acceptTotp 메서드: 등록된 비밀키로 TOTP를 검증하고 마지막 사용 구간을 갱신해 같은 번호의 재사용을 막습니다.
     private boolean acceptTotp(String accountId,String code) {
         var rows=db.queryForList("SELECT * FROM gym.mfa_enrollments WHERE account_id=?::bigint AND confirmed_at IS NOT NULL AND revoked_at IS NULL FOR UPDATE",accountId);
@@ -141,12 +161,14 @@ public class AuthService {
         if(step<0)return false;
         db.update("UPDATE gym.mfa_enrollments SET last_accepted_time_step=? WHERE id=?",step,row.get("id"));return true;
     }
+    // 대상: session()
     // [기능] session 메서드: 무작위 세션 토큰을 발급합니다. DB에는 토큰의 HMAC을 저장하고 권한별 만료 시간을 적용합니다.
     private Reply session(Map<String,Object> account,boolean operator) {
         String token=crypto.randomToken();String privilege=operator?"OPERATOR":"STANDARD";
         db.update("INSERT INTO gym.account_sessions(account_id,token_hash,privilege,security_version,last_seen_at,expires_at,mfa_verified_at,reauthenticated_at) VALUES(?,?,?, ?,now(),now()+CASE WHEN ? THEN interval '12 hours' ELSE interval '30 days' END,NULL,CASE WHEN ? THEN now() ELSE NULL END)",account.get("id"),crypto.fingerprint("session:"+token),privilege,account.get("security_version"),operator,operator);
         return new Reply(200,Map.of("mfaRequired",false),token);
     }
+    // 대상: authenticate()
     // [목적] authenticate 메서드: 쿠키 토큰의 지문으로 유효 세션과 계정 상태를 조회하고 마지막 접근 시각을 갱신합니다.
     public Actor authenticate(String token) {
         if(token==null || token.length()>100)return null;
@@ -157,12 +179,14 @@ public class AuthService {
         db.update("UPDATE gym.account_sessions SET last_seen_at=now() WHERE id=?",row.get("session_id"));
         return new Actor(id,row.get("session_id").toString(),roles);
     }
+    // 대상: me()
     // [기능] me 메서드: 인증된 계정의 이름·전화번호를 복호화해 계정 정보 응답을 만듭니다.
     public Reply me(Actor actor) {
         var row=db.queryForMap("SELECT id,phone_ciphertext,display_name_ciphertext,status FROM gym.accounts WHERE id=?::bigint",actor.id);
         return Reply.ok(Map.of("accountId",actor.id,"name",crypto.decrypt((byte[])row.get("display_name_ciphertext")),"phone",crypto.decrypt((byte[])row.get("phone_ciphertext")),"roles",actor.roles,"status",row.get("status"),"nicknameRequired",crypto.decrypt((byte[])row.get("display_name_ciphertext")).isBlank()));
     }
-    // [기능] members 메서드: 최신 회원 최대 100명을 조회해 운영자 목록에 필요한 정보로 변환합니다.
+    // 대상: membership()
+    // 로그인 계정의 시설 이용권을 조회해 시작일과 만료일을 반환합니다.
     public Reply membership(Actor actor) {
         var rows=db.queryForList("SELECT p.id,p.starts_on,p.current_expires_on FROM gym.memberships p JOIN gym.members m ON m.id=p.member_id WHERE m.account_id=?::bigint AND p.status='REGISTERED' ORDER BY CASE WHEN p.starts_on<=?::date AND p.current_expires_on>=?::date THEN 0 WHEN p.starts_on>?::date THEN 1 ELSE 2 END,CASE WHEN p.starts_on>?::date THEN p.starts_on END ASC,p.starts_on DESC LIMIT 1",actor.id(),LocalDate.now(ZoneId.of("Asia/Seoul")).toString(),LocalDate.now(ZoneId.of("Asia/Seoul")).toString(),LocalDate.now(ZoneId.of("Asia/Seoul")).toString(),LocalDate.now(ZoneId.of("Asia/Seoul")).toString());
         if(rows.isEmpty()) return Reply.ok(Map.of("registered",false));
@@ -170,6 +194,7 @@ public class AuthService {
         LocalDate start=LocalDate.parse(row.get("starts_on").toString()), end=LocalDate.parse(row.get("current_expires_on").toString()), today=LocalDate.now(ZoneId.of("Asia/Seoul"));
         return Reply.ok(Map.of("registered",true,"startsOn",start.toString(),"expiresOn",end.toString(),"remainingDays",Math.max(0,java.time.temporal.ChronoUnit.DAYS.between(today.isBefore(start)?start:today,end)+1),"status",today.isBefore(start)?"SCHEDULED":today.isAfter(end)?"EXPIRED":"ACTIVE"));
     }
+    // 대상: registerMembership()
     // [기능] registerMembership은 승인된 회원의 시설 이용권을 등록합니다. 회원 잠금과 기간 중복 검사로 중복 계약을 막습니다.
     public Reply registerMembership(Actor actor,String accountId,Map<String,Object> body) {
         if(actor==null || !actor.roles().contains("OPERATOR")) throw new ApiError(403,"FORBIDDEN","운영자만 등록할 수 있습니다.");
@@ -218,12 +243,13 @@ public class AuthService {
         ).toList();
         return Reply.ok(Map.of("items",matches,"nextCursor",rows.size()>100?page.getLast().get("member_id").toString():""));
     }
-    // [기능] memberView 메서드: DB 행을 화면 응답으로 바꾸고 표시할 개인정보를 복호화합니다.
     private String memberSelect() {
         String today="(now() AT TIME ZONE 'Asia/Seoul')::date";
         String expiry="(SELECT max(ms.current_expires_on) FROM gym.memberships ms WHERE ms.member_id=m.id AND ms.status='REGISTERED')";
         return "SELECT a.id account_id,m.id member_id,a.phone_ciphertext,a.display_name_ciphertext,a.status account_status,m.status,a.security_version,(a.created_at AT TIME ZONE 'Asia/Seoul')::date registered_on,"+expiry+" membership_expires_on,COALESCE("+expiry+",(a.created_at AT TIME ZONE 'Asia/Seoul')::date)<="+today+"-interval '1 year' inactive_year,CASE WHEN EXISTS(SELECT 1 FROM gym.account_roles r WHERE r.account_id=a.id AND r.role IN ('OPERATOR','TRAINER')) THEN '운영자·트레이너 계정은 회원 삭제 대상이 아니에요.' WHEN EXISTS(SELECT 1 FROM gym.memberships ms WHERE ms.member_id=m.id AND ms.status='REGISTERED' AND ms.current_expires_on>="+today+") THEN '남은 시설 이용권을 먼저 정리해 주세요.' WHEN EXISTS(SELECT 1 FROM gym.pt_passes p WHERE p.member_id=m.id AND p.status='REGISTERED' AND (p.balance>0 OR p.held_count>0)) THEN '남은 PT 횟수를 먼저 정리해 주세요.' WHEN EXISTS(SELECT 1 FROM gym.pt_bookings b WHERE b.member_id=m.id AND b.status='CONFIRMED') THEN '진행 중인 예약을 먼저 정리해 주세요.' WHEN EXISTS(SELECT 1 FROM gym.pause_requests p WHERE p.member_id=m.id AND (p.status='REQUESTED' OR (p.status IN ('APPROVED','ACTIVE') AND p.actual_until>="+today+"))) THEN '진행 중인 휴회 신청을 먼저 정리해 주세요.' ELSE '' END deletion_blocked_reason FROM gym.accounts a JOIN gym.members m ON m.account_id=a.id";
     }
+    // 대상: memberView()
+    // 회원 조회 결과의 상태와 버전을 API 응답으로 변환하고 화면 표시용 개인정보를 복호화합니다.
     private Map<String,Object> memberView(Map<String,Object> row) {
         var result=new LinkedHashMap<String,Object>(Map.of("accountId",row.get("account_id").toString(),"memberId",row.get("member_id").toString(),"name",crypto.decrypt((byte[])row.get("display_name_ciphertext")),"phone",crypto.decrypt((byte[])row.get("phone_ciphertext")),"status",row.get("status"),"accountStatus",row.get("account_status"),"version",row.get("security_version")));
         result.put("registeredOn",Objects.toString(row.get("registered_on"),""));result.put("membershipExpiresOn",Objects.toString(row.get("membership_expires_on"),""));result.put("inactiveYear",Boolean.TRUE.equals(row.get("inactive_year")));result.put("deletionBlockedReason",Objects.toString(row.get("deletion_blocked_reason"),""));
@@ -275,6 +301,7 @@ public class AuthService {
             if(account.equals(Objects.toString(reply.data().get("accountId"),"")))db.update("UPDATE gym.auth_operations SET response_ciphertext=? WHERE scope=? AND path=? AND request_key=?",gone,op.get("scope"),op.get("path"),op.get("request_key"));
         }
     }
+    // 대상: requestRegistration()
     // [기능] requestRegistration: 회원이 전화번호와 비밀번호만으로 승인 대기 계정을 만듭니다.
     public Reply requestRegistration(Map<String,Object> body) {
         String phone=SecurityTools.phone(text(body,"phone",40)),password=text(body,"password",256);
@@ -287,6 +314,7 @@ public class AuthService {
         audit(new Actor(accountId.toString(),"",List.of()),"ACCOUNT",accountId.toString(),"REGISTER","SELF_REGISTRATION_REQUESTED");
         return new Reply(201,Map.of("approvalPending",true),null);
     }
+    // 대상: setNickname()
     // [기능] setNickname: 승인된 회원이 첫 접속 시 표시할 닉네임을 정합니다.
     public Reply setNickname(Actor actor,Map<String,Object> body) {
         if(!actor.roles().contains("MEMBER"))throw new ApiError(403,"ACCESS_DENIED","회원 계정으로 이용해 주세요.");
@@ -297,6 +325,7 @@ public class AuthService {
         db.update("UPDATE gym.accounts SET display_name_ciphertext=?,updated_at=now() WHERE id=?::bigint",crypto.encrypt(nickname),actor.id());
         return me(actor);
     }
+    // 대상: register()
     // [기능] register 메서드: 전화번호 중복과 본인 확인 조건을 검사한 후 대기 상태의 계정·회원·역할과 감사 기록을 만듭니다.
     public Reply register(Actor actor,Map<String,Object> body) {
         String name=text(body,"name",80).strip(),phone=SecurityTools.phone(text(body,"phone",40));
@@ -309,6 +338,7 @@ public class AuthService {
         audit(actor,"ACCOUNT",accountId.toString(),"REGISTER","MEMBER_REGISTERED");
         return new Reply(201,Map.of("accountId",accountId.toString(),"memberId",memberId.toString(),"name",name,"phone",phone,"status","PENDING","accountStatus","PENDING","version",1),null);
     }
+    // 대상: changeStatus()
     // [목적] changeStatus 메서드: 예상 버전으로 동시 수정을 검사하고 회원 상태를 변경합니다. 보안 버전 증가와 세션 폐기로 이전 로그인을 무효화합니다.
     public Reply changeStatus(Actor actor,String accountId,Map<String,Object> body) {
         var row=account(accountId);String state=text(body,"status",20);
@@ -334,6 +364,7 @@ public class AuthService {
         auditWithReason(actor,accountId,"STATUS_CHANGE","ADMIN_STATUS_CHANGED",reason);
         return Reply.ok(Map.of("accountId",accountId,"status",state,"accountStatus",accountState,"version",((Number)row.get("security_version")).intValue()+1));
     }
+    // 대상: issueCode()
     // [기능] issueCode 메서드: 승인 회원과 운영자 재인증을 확인해 활성화 또는 재설정 코드를 발급합니다. 같은 목적의 이전 코드는 폐기합니다.
     public Reply issueCode(Actor actor,String accountId,Map<String,Object> body) {
         var row=account(accountId);text(body,"reason",1000);
@@ -351,6 +382,7 @@ public class AuthService {
         auditWithReason(actor,accountId,"CODE_ISSUED","IDENTITY_VERIFIED",text(body,"reason",1000));
         return Reply.ok(Map.of("challengeId",issued.get("id").toString(),"code",code,"expiresAt",((Timestamp)issued.get("expires_at")).toInstant().toString()));
     }
+    // 대상: consumeCode()
     // [기능] consumeCode 메서드: 일회용 코드와 만료·실패 횟수를 검증한 뒤 비밀번호를 설정하고 기존 세션을 종료합니다.
     public Reply consumeCode(Map<String,Object> body) {
         String challenge=id(text(body,"challengeId",19)),code=text(body,"code",100),password=text(body,"newPassword",256);SecurityTools.validatePassword(password);
@@ -370,10 +402,12 @@ public class AuthService {
         audit(new Actor(accountId,"",List.of()),"ACCOUNT",accountId,"CODE_CONSUMED","PASSWORD_SET");
         return Reply.ok(Map.of("activated",true));
     }
+    // 대상: codeError()
     // [기능] codeError 메서드: 일회용 코드 실패를 공통 안내 문구로 반환합니다.
     private ApiError codeError(){return new ApiError(422,"CODE_INVALID","코드가 올바르지 않거나 사용할 수 없습니다. 데스크에 재발급을 요청해 주세요.");}
     Map<String,Object> adminDeletionRequests(Actor actor,String before,boolean openOnly){return new AdminDeletionService(db,json).list(actor,before,openOnly);}
     Map<String,Object> adminDeletionRequest(Actor actor,String id){return new AdminDeletionService(db,json).detail(actor,id);}
+    // 대상: withdrawalPreview()
     // [정의] 자진 탈퇴는 계약 정산과 별개의 접수입니다. 잔여 이용권·예약을 취소하거나 횟수를 포기시키지 않습니다.
     public Map<String,Object> withdrawalPreview(Actor actor){
         return transactions.execute(status->{var row=withdrawalMember(actor);return withdrawalImpact(row);});
@@ -388,6 +422,7 @@ public class AuthService {
         if(sessions.isEmpty())throw new ApiError(401,"UNAUTHENTICATED","로그인이 만료됐어요. 다시 로그인해 주세요.");
         row.put("member_id",members.getFirst().get("id"));return row;
     }
+    // 대상: withdrawalImpact()
     // [기능] 탈퇴 전에 서버의 최신 시설 기간·PT 잔여·예약·휴회 신청 영향을 보여줍니다.
     private Map<String,Object> withdrawalImpact(Map<String,Object> row){
         Object member=row.get("member_id");
@@ -399,6 +434,7 @@ public class AuthService {
         result.put("pendingPauses",db.queryForObject("SELECT count(*) FROM gym.pause_requests WHERE member_id=? AND status='REQUESTED'",Long.class,member));
         return result;
     }
+    // 대상: requestWithdrawal()
     // [처리 흐름] 현재 비밀번호 재확인 → 파기 접수·계정/QR/푸시 접근 차단 → 202 접수증. 파기 완료로 표시하지 않습니다.
     public Reply requestWithdrawal(Actor actor,Map<String,Object> body){
         if(!Boolean.TRUE.equals(body.get("confirmed"))||!Boolean.TRUE.equals(body.get("settlementAcknowledged")))throw ApiError.invalid("탈퇴 영향과 정산 별도 안내를 확인해 주세요.");
@@ -419,6 +455,7 @@ public class AuthService {
         audit(actor,"ACCOUNT",actor.id(),"WITHDRAWAL_REQUESTED","SELF_WITHDRAWAL");
         return new Reply(202,Map.of("requestId",receipt.get("request_id").toString(),"requestedAt",((Timestamp)receipt.get("requested_at")).toInstant().toString(),"status","BLOCKED_ACCESS"),"");
     }
+    // 대상: changePassword()
     // [목적] 로그인한 회원 본인의 현재 비밀번호를 확인한 뒤 새 비밀번호와 세션 종료를 함께 확정합니다.
     public Reply changePassword(Actor actor,Map<String,Object> body){
         if(actor==null||!actor.roles().contains("MEMBER"))throw new ApiError(403,"ACCESS_DENIED","회원 본인만 비밀번호를 변경할 수 있어요.");
@@ -445,6 +482,7 @@ public class AuthService {
         // [처리 흐름] 공통 응답기가 현재 기기의 로그인 쿠키도 삭제합니다. 비밀번호 원문은 응답·감사 기록에 넣지 않습니다.
         return new Reply(200,Map.of("changed",true),"");
     }
+    // 대상: reauthenticate()
     // [기능] reauthenticate 메서드: 운영자의 비밀번호와 TOTP를 다시 확인해 민감 작업용 최근 인증 시각을 갱신합니다.
     public Reply reauthenticate(Actor actor,Map<String,Object> body) {
         var account=account(actor.id);
@@ -456,15 +494,18 @@ public class AuthService {
         db.update("UPDATE gym.account_sessions SET reauthenticated_at=now() WHERE id=?::bigint",actor.sessionId);
         return Reply.ok(Map.of("reauthenticated",true));
     }
+    // 대상: logout()
     // [기능] logout 메서드: 현재 세션을 DB에서 폐기하고 브라우저 쿠키 삭제를 지시하는 응답을 반환합니다.
     public Reply logout(Actor actor) {
         db.update("UPDATE gym.account_sessions SET revoked_at=now() WHERE id=?::bigint",actor.sessionId);
         return new Reply(200,Map.of("loggedOut",true),"");
     }
+    // 대상: audit()
     // [기능] audit 메서드: 누가 어떤 대상을 처리했는지 개인정보 본문 없이 감사 이벤트로 기록합니다.
     private void audit(Actor actor,String target,String targetId,String action,String reason) {
         db.update("INSERT INTO gym.audit_events(actor_account_id,actor_type,target_type,target_id,action,reason_code,purge_after) VALUES(?::bigint,'ACCOUNT',?,?,?,?,now()+interval '1 year')",actor.id,target,targetId,action,reason);
     }
+    // 대상: auditWithReason()
     // [기능] auditWithReason 메서드: 감사 이벤트를 남기고 상세 처리 사유는 별도로 암호화해 저장합니다.
     private void auditWithReason(Actor actor,String accountId,String action,String reasonCode,String reason) {
         Long auditId=db.queryForObject("INSERT INTO gym.audit_events(actor_account_id,actor_type,target_type,target_id,action,reason_code,purge_after) VALUES(?::bigint,'ACCOUNT','ACCOUNT',?,?,?,now()+interval '1 year') RETURNING id",Long.class,actor.id,accountId,action,reasonCode);

@@ -1,7 +1,8 @@
-// [목적] 홈이 보일 때 실제 2시간 입장 인원을 1분마다 갱신합니다. 조회 실패·기준 미설정·정보 지연을 여유로 표시하지 않습니다.
 import { useEffect, useState } from 'react';
 import { authApi } from '../api/client';
 import type { Occupancy } from '../api/authApi';
+// 대상: useOccupancy()
+// 홈이 보일 때 실제 2시간 입장 인원을 1분마다 갱신합니다. 조회 실패·기준 미설정·정보 지연을 여유로 표시하지 않습니다.
 export function useOccupancy(active: boolean) {
   const [data, setData] = useState<Occupancy | null>(null);
   const [error, setError] = useState('');

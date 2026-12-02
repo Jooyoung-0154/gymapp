@@ -1,4 +1,3 @@
-// [목적] 회원 본인의 현재 비밀번호 확인과 새 비밀번호 저장을 연결합니다.
 import {useEffect,useRef,useState} from 'react';
 import {Pressable,Text,TextInput,View} from 'react-native';
 import {ApiError,makeCommandKey} from '../api/authApi';
@@ -6,6 +5,8 @@ import {useAuth} from '../state/AuthContext';
 import {memberStyles as ui} from './memberStyles';
 import {colors} from '../theme/warmWellness';
 
+// 대상: PasswordChangePanel()
+// 회원 본인의 현재 비밀번호 확인과 새 비밀번호 저장을 연결합니다.
 export function PasswordChangePanel({onBusyChange}:{onBusyChange:(busy:boolean)=>void}){
   const {changePassword,expireSession}=useAuth();
   const [current,setCurrent]=useState(''),[next,setNext]=useState(''),[confirm,setConfirm]=useState('');

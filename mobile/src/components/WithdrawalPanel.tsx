@@ -1,4 +1,3 @@
-// [목적] 본인 재인증·잔여 계약 정산 안내·최종 확인 후 회원 탈퇴를 접수합니다.
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,Text,TextInput,View} from 'react-native';
 import {ApiError,makeCommandKey,type WithdrawalPreview} from '../api/authApi';
@@ -7,6 +6,8 @@ import {useAuth} from '../state/AuthContext';
 import {memberStyles as ui} from './memberStyles';
 import {colors} from '../theme/warmWellness';
 
+// 대상: WithdrawalPanel()
+// 본인 재인증·잔여 계약 정산 안내·최종 확인 후 회원 탈퇴를 접수합니다.
 export function WithdrawalPanel({onBusyChange}:{onBusyChange:(busy:boolean)=>void}){
   const {requestWithdrawal,expireSession}=useAuth();
   const [data,setData]=useState<WithdrawalPreview|null>(null),[loading,setLoading]=useState(true);
@@ -57,6 +58,7 @@ export function WithdrawalPanel({onBusyChange}:{onBusyChange:(busy:boolean)=>voi
   </View>;
 }
 
+// 대상: WithdrawalReceiptScreen()
 // [기능] 인증이 회수된 뒤에는 개인정보 없는 접수증만 표시합니다. 파기 완료로 안내하지 않습니다.
 export function WithdrawalReceiptScreen(){
   const {withdrawalReceipt:receipt,clearWithdrawalReceipt}=useAuth();

@@ -1,4 +1,3 @@
-// [목적] 네이티브 기기의 카메라로 회원 QR을 읽고 인식한 문자열만 출석 처리에 전달합니다.
 import {useRef, useState} from 'react';
 import {Linking, Pressable, StyleSheet, Text, View} from 'react-native';
 import {CameraView, useCameraPermissions} from 'expo-camera';
@@ -7,6 +6,8 @@ import {adminOperationsStyles as ui} from './adminOperationsStyles';
 import {colors} from '../theme/warmWellness';
 import type {EntryQrScannerProps} from './EntryQrScanner.types';
 
+// 대상: EntryQrScanner()
+// 네이티브 기기의 카메라로 회원 QR을 읽고 인식한 문자열만 출석 처리에 전달합니다.
 export function EntryQrScanner({disabled, status, onScan}: EntryQrScannerProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const [started, setStarted] = useState(false), [requesting, setRequesting] = useState(false);
@@ -15,6 +16,7 @@ export function EntryQrScanner({disabled, status, onScan}: EntryQrScannerProps) 
   const requestingRef = useRef(false);
   const foreground = useForeground();
 
+  // 대상: start()
   // [기능] 명시적으로 버튼을 누를 때만 카메라 권한을 요청합니다. 마이크는 요청하지 않습니다.
   async function start() {
     if (disabled || requestingRef.current) return;

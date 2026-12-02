@@ -1,8 +1,10 @@
--- [목적] 예약 예정·시설 만료 작업을 원본 업무와 같은 트랜잭션에서 계획하고 변경 시 교체합니다.
+-- 대상: 017_scheduled_notifications.sql
+-- 예약 예정·시설 만료 작업을 원본 업무와 같은 트랜잭션에서 계획하고 변경 시 교체합니다.
 BEGIN;
 GRANT SELECT,INSERT,UPDATE ON gym.notification_jobs TO gym_app;
 GRANT USAGE,SELECT ON SEQUENCE gym.notification_jobs_id_seq TO gym_app;
 
+-- 대상: gym.plan_pt_reminders()
 -- [기능] 예약 한 건의 이전 미발송 작업을 폐기하고 미래의 25시간/1시간 전 작업만 만듭니다.
 CREATE OR REPLACE FUNCTION gym.plan_pt_reminders(p_booking bigint) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -22,6 +24,7 @@ BEGIN
 END;
 $$;
 
+-- 대상: gym.plan_facility_expiry()
 -- [기능] 휴회·보상·연속 갱신을 포함한 해당 회원의 최신 시설 계약 종료일을 기준으로 다시 계획합니다.
 CREATE OR REPLACE FUNCTION gym.plan_facility_expiry(p_member bigint) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -41,6 +44,7 @@ BEGIN
 END;
 $$;
 
+-- 대상: gym.schedule_pt_notifications()
 -- [처리 흐름] 직접 SQL·휴회 승인·출석 보상 경로도 빠지지 않도록 원본 테이블 변경에서 호출합니다.
 CREATE OR REPLACE FUNCTION gym.schedule_pt_notifications() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

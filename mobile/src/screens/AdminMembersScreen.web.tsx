@@ -1,7 +1,6 @@
 import { MembershipTotalDays } from '../components/MembershipTotalDays';
 import { MembershipDurationButtons } from '../components/MembershipDurationButtons';
 import { useMemberDeletion } from '../hooks/useMemberDeletion';
-// [목적] 회원 관리·가입 승인·시설 이용권을 각각 독립된 경로로 표시합니다. 표시할 기능의 데이터만 렌더링합니다.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useNavigate, useSearchParams } from '../navigation/router';
@@ -12,6 +11,8 @@ import { useAdmin } from '../state/AdminContext';
 import { adminSections, membershipDateError, selectAdminMembers, type AdminMemberSection } from '../utils/adminNavigation';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: AdminMembersScreen()
+// 회원 관리·가입 승인·시설 이용권을 각각 독립된 경로로 표시합니다. 표시할 기능의 데이터만 렌더링합니다.
 export function AdminMembersScreen({ section }: { section: AdminMemberSection }) {
   const { members, busy, loading, error, refresh, registerMembership } = useAdmin();
   const navigate = useNavigate();

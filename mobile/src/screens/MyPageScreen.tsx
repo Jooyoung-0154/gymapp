@@ -18,6 +18,7 @@ import { useBookingPreview } from '../state/BookingPreviewContext';
 import { availableCredits, dateLabel, heldCredits } from '../utils/bookingPreview';
 import { colors, fonts } from '../theme/warmWellness';
 
+// 대상: Menu
 // [정의] Menu는 마이페이지에서 열 수 있는 상세 메뉴 이름의 유니온 타입입니다.
 // [구성] Menu의 각 문자열은 회원정보·이용권·휴회·일지·공지사항·알림·설정·로그아웃 등의 메뉴를 식별합니다.
 // [목적] menu 상태는 Menu 또는 null이며 null은 상세 메뉴를 선택하지 않은 상태입니다.
@@ -32,12 +33,14 @@ export function MyPageScreen({ onOpenBookings, active = true }: { active?: boole
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [withdrawalBusy,setWithdrawalBusy]=useState(false);
   const [logoutError, setLogoutError] = useState('');
+  // 대상: profile
   // [구성] profile 변수: 서버에서 받은 계정 정보를 사용합니다. 요약 화면에서는 전화번호 가운데 네 자리를 가립니다.
   const profile = {
     name: account?.name ?? '',
     phone: account?.phone ?? '',
     maskedPhone: account?.phone.replace(/(\d{3})\d{4}(\d{4})$/, '$1-****-$2') ?? '',
   };
+  // 대상: signOut()
   // [목적] signOut 함수: 로그아웃 중 재클릭을 막고 실패 문구를 표시하며 처리 후 진행 상태를 해제합니다.
   async function signOut() {
     if (logoutBusy) return;
@@ -53,16 +56,19 @@ export function MyPageScreen({ onOpenBookings, active = true }: { active?: boole
   const journal = completed.find(b => b.id === selectedJournal);
   const available = availableCredits(state);
 
+  // 대상: open()
   // [기능] open 함수: 기존 상세 선택을 초기화하고 요청한 마이페이지 메뉴를 엽니다.
   function open(value: Menu) { setSelectedJournal(null); setMenu(value); }
+  // 대상: row()
   // [기능] row 함수: 공통 메뉴 행을 만들고 선택 시 해당 메뉴를 열도록 연결합니다.
   function row(value: Menu, label: string, badge?: string) {
     return <Pressable key={value} accessibilityRole="button" accessibilityLabel={label} onPress={() => open(value)} style={({ pressed }) => [styles.menuRow, pressed && ui.pressed]}><Text style={styles.menuLabel}>{label}</Text>{badge && <Text style={styles.menuBadge}>{badge}</Text>}<DesignIcon name="chevron" /></Pressable>;
   }
+  // 대상: pair()
   // [기능] pair 함수: 항목 이름과 값을 한 줄로 표시하는 공통 정보 행입니다.
   function pair(label: string, value: string) { return <View key={label} style={[ui.row, ui.wrap]}><Text style={ui.caption}>{label}</Text><Text style={ui.title}>{value}</Text></View>; }
 
-  return <MemberPage title="마이페이지" subtitle="나의 이용권과 공지사항을 확인해 보세요." preview={false}>
+  return <MemberPage title="마이페이지" subtitle="나의 이용권과 공지사항을 확인해 보세요.">
     <Pressable accessibilityRole="button" accessibilityLabel="회원정보 보기" onPress={() => open('profile')} style={({ pressed }) => [ui.card, ui.row, pressed && ui.pressed]}>
       <View style={styles.avatar}><Text style={styles.avatarText}>{profile.name.slice(0, 1)}</Text></View><View style={ui.fill}><Text style={styles.memberName}>{profile.name}님</Text><Text style={ui.caption}>{profile.maskedPhone}</Text><Text style={styles.memberTag}>MEMBER</Text></View><DesignIcon name="chevron" />
     </Pressable>
@@ -109,6 +115,7 @@ export function MyPageScreen({ onOpenBookings, active = true }: { active?: boole
   </MemberPage>;
 }
 
+// 대상: styles
 // [구성] styles 변수: 화면 요소의 색상·크기·간격을 정의합니다. 컴포넌트의 style 속성에서 이름으로 참조합니다.
 const styles = StyleSheet.create({
   avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.congestion }, avatarText: { fontFamily: fonts.medium, fontSize: 22, color: colors.primary }, memberName: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 30, color: colors.ink }, memberTag: { fontFamily: fonts.medium, fontSize: 9, lineHeight: 18, letterSpacing: 1, color: colors.primary },

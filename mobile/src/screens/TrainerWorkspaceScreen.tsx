@@ -1,4 +1,3 @@
-// [목적] 트레이너가 직접 진행한 완료 수업의 일지를 웹·앱에서 작성합니다.
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,ScrollView,Switch,Text,TextInput,View} from 'react-native';
 import {authApi} from '../api/client';
@@ -8,11 +7,14 @@ import {useNavigate} from '../navigation/router';
 import {endTime} from '../utils/bookingPreview';
 import {memberStyles as ui} from '../components/memberStyles';
 import {colors} from '../theme/warmWellness';
+// 대상: TrainerWorkspaceScreen()
+// 트레이너가 직접 진행한 완료 수업의 일지를 웹·앱에서 작성합니다.
 export function TrainerWorkspaceScreen(){
   const {account,logout,expireSession}=useAuth();const navigate=useNavigate();
   const [items,setItems]=useState<TrainerLesson[]>([]),[selected,setSelected]=useState<TrainerLesson|null>(null),[body,setBody]=useState(''),[attended,setAttended]=useState(false);
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('');
   const pending=useRef(false),keys=useRef(new Map<string,string>());
+  // 대상: refresh()
   // [기능] 로그인한 트레이너의 종료 수업을 읽습니다. 작성 권한은 서버가 재검사합니다.
   async function refresh(){
     setLoading(true);
@@ -25,6 +27,7 @@ export function TrainerWorkspaceScreen(){
   }
   useEffect(()=>{void refresh();},[]);
   function edit(item:TrainerLesson){setSelected(item);setBody(item.journal);setAttended(item.attended);setError('');setMessage('');}
+  // 대상: save()
   // [기능] 진행 확인·본문·버전을 전송하며 응답 유실 재시도에는 같은 명령키를 유지합니다.
   async function save(){
     if(pending.current||!selected||!attended||!body.trim())return;pending.current=true;setBusy(true);setError('');setMessage('');

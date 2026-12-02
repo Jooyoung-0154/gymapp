@@ -1,4 +1,3 @@
-// [목적] 공지사항 본문을 목록에서 바로 보여 주고 작성·수정 저장 시 바로 게시하며 삭제를 연결합니다.
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Linking,Modal,Pressable,StyleSheet,Switch,Text,TextInput,View} from 'react-native';
 import {PostImagePanel} from './PostImagePanel';
@@ -9,6 +8,8 @@ import {useAuth} from '../state/AuthContext';
 import {memberStyles as ui} from './memberStyles';
 import {colors} from '../theme/warmWellness';
 const empty={type:'NOTICE' as const,title:'',body:'',pinned:false,videoLinks:[] as string[]};
+// 대상: PostPanel()
+// 공지사항 본문을 목록에서 바로 보여 주고 작성·수정 저장 시 바로 게시하며 삭제를 연결합니다.
 export function PostPanel({admin=false,standalone=false}:{admin?:boolean;standalone?:boolean}){
  const navigate=useNavigate(),{expireSession}=useAuth();
  const [items,setItems]=useState<GymPost[]>([]),[selected,setSelected]=useState<GymPost|null>(null),[editing,setEditing]=useState(false);
@@ -30,6 +31,7 @@ export function PostPanel({admin=false,standalone=false}:{admin?:boolean;standal
   catch(e){fail(e);}finally{pending.current=false;if(mounted.current)setBusy(false);}
  }
  function updatePost(post:GymPost){setItems(list=>list.map(item=>item.id===post.id?post:item));setSelected(current=>current?.id===post.id?post:current);}
+ // 대상: command()
  // [처리 흐름] 통신 오류 시 같은 본문·버전의 명령키를 유지하여 저장·삭제 결과를 재확인합니다.
  async function command(id:string|null,body:object,kind:'save'|'delete'){
   if(pending.current)return;pending.current=true;setBusy(true);setError('');setNotice('');
@@ -90,11 +92,13 @@ export function PostPanel({admin=false,standalone=false}:{admin?:boolean;standal
   </Modal>}
  </View>;
 }
+// 대상: OutlineButton()
 // [기능] 파란 수정/저장·빨간 삭제/취소 버튼에 같은 크기·사각 테두리·hover 배경을 적용합니다.
 function OutlineButton({label,tone='blue',disabled=false,onPress,accessibilityLabel}:{label:string;tone?:'blue'|'red';disabled?:boolean;onPress:()=>void;accessibilityLabel?:string}){
  const [hovered,setHovered]=useState(false);const red=tone==='red';
  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} disabled={disabled} onPress={onPress} onHoverIn={()=>setHovered(true)} onHoverOut={()=>setHovered(false)} style={({pressed})=>[styles.action,red?styles.red:styles.blue,!disabled&&(hovered||pressed)&&(red?styles.redHover:styles.blueHover),disabled&&ui.disabled]}><Text style={[ui.secondaryText,styles.actionText,red?styles.redText:styles.blueText]}>{label}</Text></Pressable>;
 }
+// 대상: styles
 // [정의] 제목과 오른쪽 작성 버튼, 카드 오른쪽 아래 동작을 화면 폭에 맞춰 배치합니다.
 const styles=StyleSheet.create({
  noticeCard:{borderWidth:2,borderColor:'#A58A78'},

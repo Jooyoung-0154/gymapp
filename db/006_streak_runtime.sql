@@ -1,3 +1,4 @@
+-- 대상: 006_streak_runtime.sql
 -- 기존 보상 테이블·중복 제약을 재사용한다. 삭제 권한은 부여하지 않는다.
 BEGIN;
 GRANT SELECT ON gym.current_streak_evaluations TO gym_app;

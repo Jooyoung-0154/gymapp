@@ -1,4 +1,3 @@
-// [목적] 운영 설정 안에서 탈퇴 접수·보류·원본 처리와 전체 파기 완료를 구분해 조회합니다.
 import {useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,Text,View} from 'react-native';
 import {authApi} from '../api/client';
@@ -29,6 +28,8 @@ function explanation(item:AdminDeletionRequest){
  return reasons[item.reason]??(item.stage==='PURGING'?'원본 자료를 처리하고 있어요.':item.stage==='REVIEW'?'보류 내용을 관리자가 확인해야 해요.':'탈퇴가 접수되어 처리 대기 중이에요.');
 }
 
+// 대상: AdminDeletionPanel()
+// 운영 설정 안에서 탈퇴 접수·보류·원본 처리와 전체 파기 완료를 구분해 조회합니다.
 export function AdminDeletionPanel(){
  const {expireSession}=useAuth();
  const [expanded,setExpanded]=useState(false),[openOnly,setOpenOnly]=useState(true);

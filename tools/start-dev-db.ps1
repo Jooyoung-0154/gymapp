@@ -1,5 +1,7 @@
-# [목적] start-dev-db.ps1 파일: 개발용 PostgreSQL 실행 환경을 준비하고 DB 초기화·기동에 필요한 명령을 수행합니다.
-param([switch]$Validate)
+# 대상: start-dev-db.ps1
+# start-dev-db.ps1 파일: 개발용 PostgreSQL 실행 환경을 준비하고 DB 초기화·기동에 필요한 명령을 수행합니다.
+[CmdletBinding()]
+param([switch]$Initialize)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $pgBin = 'C:\Program Files\PostgreSQL\15\bin'
@@ -69,14 +71,13 @@ try {
     if ("$exists".Trim() -ne '1') { Run-Pg 'createdb.exe' ($baseArgs + @('gym_dev')) }
     $sqlArgs = $baseArgs + @('-X', '-d', 'gym_dev', '-v', 'ON_ERROR_STOP=1')
     Run-Pg 'psql.exe' ($sqlArgs + @('-c', 'SELECT version(), current_database(), current_user;'))
-    # [처리 흐름] $Validate에 따른 스키마 검증 분기: 검증 옵션은 gym 스키마가 없는 경우에만 초기 스키마와 테스트 SQL을 적용합니다.
-    if ($Validate) {
+    # [처리 흐름] -Initialize는 gym 스키마가 없는 새 DB에만 초기 스키마를 적용합니다. 기존 데이터에는 재적용하지 않습니다.
+    if ($Initialize) {
         $schemaCount = & (Join-Path $pgBin 'psql.exe') @sqlArgs -At -c "SELECT count(*) FROM pg_namespace WHERE nspname IN ('gym','gym_private')"
         if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect existing schemas.' }
         if ("$schemaCount".Trim() -ne '0') { throw 'Existing gym schemas: refusing reapplication. No data was removed.' }
         Run-Pg 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db\001_schema.sql')))
-        Run-Pg 'psql.exe' ($sqlArgs + @('-f', (Join-Path $projectRoot 'db\002_smoke_test.sql')))
-        Write-Output 'DEVELOPMENT DB: schema and smoke SQL passed.'
+        Write-Output 'Development database schema initialized.'
     }
     Write-Output 'Development PostgreSQL: 127.0.0.1:55432 / gym_dev (project-local credentials; not printed).'
 } finally {

@@ -1,8 +1,9 @@
-// [목적] 소식 조회와 운영자 변경 명령을 인증·중복 요청 처리에 연결합니다.
 package kr.gym;
 import java.util.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.Authentication;
+// 대상: PostController
+// 소식 조회와 운영자 변경 명령을 인증·중복 요청 처리에 연결합니다.
 @RestController
 @RequestMapping("/api/v1")
 class PostController {

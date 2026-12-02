@@ -1,4 +1,5 @@
-// [목적] 관리자 경로·회원 필터·입력 날짜·이용권 기간 계산을 공통으로 관리합니다.
+// 대상: adminSections, adminTabs, adminTabSelected(), adminBackTarget()
+// 관리자 경로·회원 필터·입력 날짜·이용권 기간 계산을 공통으로 관리합니다.
 // [정의] 관리자 상단 메뉴와 경로를 함께 관리합니다. 새 기능은 여기에 메뉴를 추가합니다.
 import type { MemberSummary } from '../api/authApi';
 export const adminSections = [
@@ -11,8 +12,10 @@ export const adminSections = [
   { key: 'posts', segment: 'posts', path: '/admin/posts', label: '공지사항', description: '공지사항을 작성하고 게시하세요.' },
   { key: 'settings', segment: 'settings', path: '/admin/settings', label: '운영 설정', description: '운영시간과 혼잡도 인원을 설정하세요.' },
 ] as const;
+// 대상: adminTabs
 // [정의] 경로 정보는 유지하고 상단에는 독립 업무만 표시합니다. 가입 승인은 회원 관리, 공지는 운영 설정에서 엽니다.
 export const adminTabs = adminSections.filter(section => !(['approvals', 'posts', 'checkin'] as string[]).includes(section.key));
+// 대상: adminTabSelected()
 // [기능] 하위 화면에서도 소속된 상단 탭을 선택 상태로 표시합니다.
 export function adminTabSelected(pathname: string, key: string, path: string) {
   const current = pathname.replace(/\/$/, '');
@@ -20,10 +23,12 @@ export function adminTabSelected(pathname: string, key: string, path: string) {
 }
 export type AdminSection = typeof adminSections[number]['key'];
 export type AdminMemberSection = 'members' | 'approvals' | 'memberships';
+// 대상: adminBackTarget()
 // [기능] 앱의 이용권 입력 화면에서 뒤로가면 회원 목록으로, 관리자 목록에서 뒤로가면 회원앱으로 이동합니다.
 export function adminBackTarget(pathname: string, search: string) {
   return pathname.replace(/\/$/, '') === '/admin/memberships' && new URLSearchParams(search).has('member') ? '/admin/memberships' : '/';
 }
+// 대상: formatAdminDateInput()
 // [기능] 앱의 숫자 키보드 입력과 붙여넣은 날짜를 YYYY-MM-DD 형식으로 정리합니다.
 export function formatAdminDateInput(value: string) {
   const digits = value.replace(/\D/g, '').slice(0, 8);
@@ -31,6 +36,7 @@ export function formatAdminDateInput(value: string) {
   if (digits.length > 4) return digits.slice(0, 4) + '-' + digits.slice(4);
   return digits;
 }
+// 대상: selectAdminMembers()
 // [기능] 메뉴별 대상과 검색어를 적용합니다. 전화번호는 하이픈·공백 없이도 검색할 수 있습니다.
 export function selectAdminMembers(members: MemberSummary[], section: AdminMemberSection, query: string) {
   const text = query.trim().toLowerCase();
@@ -41,6 +47,7 @@ export function selectAdminMembers(members: MemberSummary[], section: AdminMembe
     return !text || member.name.toLowerCase().includes(text) || (!!phone && member.phone.includes(phone));
   });
 }
+// 대상: membershipDateError()
 // [기능] 실재하는 날짜인지 검사합니다. 최종 유효성·기간 중복 검사는 서버가 수행합니다.
 export function membershipDateError(startsOn: string, expiresOn: string): string {
   const validDate = (value: string) => {

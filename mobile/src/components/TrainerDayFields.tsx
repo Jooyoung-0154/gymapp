@@ -1,10 +1,11 @@
-// [목적] 수업 시간·단위·여러 break time을 함께 편집하는 공통 입력 화면입니다.
 import { Pressable, Text, TextInput, View } from 'react-native';
 import type { TrainerScheduleDay } from '../api/authApi';
 import { memberStyles as ui } from './memberStyles';
 import { colors } from '../theme/warmWellness';
 import { InfoTip } from './InfoTip';
 
+// 대상: TrainerDayFields()
+// 수업 시간·단위·여러 break time을 함께 편집하는 공통 입력 화면입니다.
 export function TrainerDayFields({day, onChange, disabled, label}: {day: TrainerScheduleDay; onChange: (patch: Partial<TrainerScheduleDay>) => void; disabled: boolean; label: string}) {
   const breaks = day.breaks ?? [];
   function time(value: string, set: (value: string) => void, name: string) {
